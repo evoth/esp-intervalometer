@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import {
     actions,
     currentSequence,
@@ -9,12 +10,31 @@
     socket,
     state,
   } from "../stores.js";
+  import { formatTime } from "../util/time.js";
   import { cleanActions } from "./actions.js";
   import Section from "./Section.svelte";
   let espIPInput = $espIP;
   let isConnecting: boolean | undefined;
 
   let numUpdates = 0;
+
+  // Difference between the ESP's clock and this device's clock
+  let clockOffset = 0;
+  let now = Date.now();
+  const interval = setInterval(() => (now = Date.now()), 1000);
+  onDestroy(() => clearInterval(interval));
+
+  // The ESP doesn't keep time without power, so set its clock when connecting
+  const setClock = () => {
+    const time = Date.now();
+    $socket.send(
+      JSON.stringify({
+        command: "setTime",
+        sec: Math.floor(time / 1000),
+        ms: time % 1000,
+      })
+    );
+  };
 
   const connect = () => {
     $espIP = espIPInput;
@@ -37,6 +57,8 @@
         loop.startTime = now - (stateJson.millis - loop.startTime);
         loop.cycleTime = now - (stateJson.millis - loop.cycleTime);
       }
+      now = Date.now();
+      clockOffset = stateJson.sec * 1000 + stateJson.ms - now;
       stateJson.actions = cleanActions(stateJson.actions);
       $state = stateJson;
       if (numUpdates == 1) $actions = $state.actions;
@@ -45,6 +67,7 @@
     $socket.addEventListener("open", (event) => {
       $isConnected = true;
       isConnecting = false;
+      setClock();
     });
     $socket.addEventListener("close", (event) => {
       $isConnected = false;
@@ -75,6 +98,9 @@
     <p>Connecting...</p>
   {:else if $isConnected}
     <p class="success">Connected to {$espIP}</p>
+    {#if $state.clockIsSet}
+      <p>ESP clock: {formatTime(new Date(now + clockOffset), true)}</p>
+    {/if}
   {:else}
     <p class="error">Disconnected</p>
   {/if}

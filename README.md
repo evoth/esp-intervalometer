@@ -32,6 +32,7 @@ An ESP32/ESP8266-based web app and server that runs sequences of camera actions,
 - Infrared trigger for Canon cameras that support the RC-1 remote, including those without Wi-Fi
 - Saved sequences that are stored on the board, as well as import and export as JSON files
 - Summary of how long a sequence will take, how many shots it has, and when it will finish
+- Sets the board's clock automatically when the page connects
 - Remembers the last used sequence and camera IP address across restarts
 - Serial interface for controlling the intervalometer, or for having it control other devices
 - Realtime status updates across multiple devices using WebSockets
@@ -113,7 +114,7 @@ The SSID and password can be changed in `intervalometer/src/espServer.cpp`.
 ### Connect phone or computer
 
 1. Connect to the ESP's Wi-Fi network. Your device may warn you that there's no internet connection and ask if it should stay connected; if so just affirm the connection.
-2. In the address bar of a browser, type `http://192.168.4.1`. You should see the ESP Intervalometer interface, which connects to the ESP automatically.
+2. In the address bar of a browser, type `http://192.168.4.1`. You should see the ESP Intervalometer interface, which connects to the ESP automatically. This also sets the board's clock, which is lost whenever it loses power.
 
 ### Connect camera
 
@@ -216,7 +217,7 @@ It accepts the same commands as the web interface:
 | `{"command": "loadSequence", "id": "moon"}`                                                      | Get the actions of a saved sequence                                     |
 | `{"command": "deleteSequence", "id": "moon"}`                                                    | Delete a saved sequence                                                 |
 | `{"command": "stop"}`                                                                            | Stop the sequence, or stop immediately if it's already stopping         |
-| `{"command": "setTime", "sec": 1700000000, "ms": 0}`                                             | Set the clock, in time since the Unix epoch                             |
+| `{"command": "setTime", "sec": 1800000000, "ms": 0}`                                             | Set the clock, in time since the Unix epoch                             |
 
 The ESP sends its status after each command and action. The `Dark frame cover` and `Device power` actions are also sent over serial when they run, which allows a connected computer or microcontroller to carry them out:
 

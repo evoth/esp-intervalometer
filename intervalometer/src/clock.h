@@ -6,6 +6,10 @@
 // Milliseconds since epoch, or since boot if the clock hasn't been set
 extern int64_t epochMillis();
 
-extern void setEspTime(JsonDocument doc);
+// Whether the clock has been set since booting
+extern bool clockIsSet();
+
+// Returns false if the time isn't valid
+extern bool setEspTime(JsonDocument doc);
 
 #endif

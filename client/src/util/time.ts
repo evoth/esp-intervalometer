@@ -21,11 +21,12 @@ export function formatDuration(seconds: number): string {
 }
 
 // Formats a time, including the date if it isn't today
-export function formatTime(date: Date): string {
+export function formatTime(date: Date, showSeconds = false): string {
   const isToday = date.toDateString() === new Date().toDateString();
   return date.toLocaleString(undefined, {
     ...(isToday ? {} : { weekday: "short", month: "short", day: "numeric" }),
     hour: "numeric",
     minute: "2-digit",
+    ...(showSeconds ? { second: "2-digit" } : {}),
   });
 }

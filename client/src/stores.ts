@@ -8,6 +8,7 @@ export const state = writable({
   statusMsg: "Page loaded.",
   sec: 0,
   ms: 0,
+  clockIsSet: false,
   millis: 0,
   cameraConnected: false,
   cameraIP: "192.168.4.7",

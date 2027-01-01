@@ -65,6 +65,7 @@ void ESPServer::sendStatus() {
   int64_t time = epochMillis();
   status["sec"] = time / 1000;
   status["ms"] = time % 1000;
+  status["clockIsSet"] = clockIsSet();
   status["millis"] = millis();
   status["cameraConnected"] = intervalometer.camera.connected;
   status["cameraIP"] = intervalometer.camera.cameraIP;
@@ -261,7 +262,15 @@ void ESPServer::processMessage(const String& text, uint32_t clientId) {
   String command = msg["command"];
 
   if (command == "setTime") {
-    setEspTime(msg);
+    bool success = setEspTime(msg);
+    // The page does this whenever it connects, so don't replace the last status
+    // message (which could be why a sequence failed)
+    if (clientId == 0) {
+      statusCode = success ? 200 : 400;
+      snprintf(statusMsg, sizeof(statusMsg), "%s",
+               success ? BOARD_NAME " clock set successfully."
+                       : "Time is missing or invalid.");
+    }
   } else if (command == "connect") {
     connectCamera(msg);
   } else if (command == "start") {
