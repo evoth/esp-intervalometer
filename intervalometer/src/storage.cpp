@@ -13,8 +13,7 @@ static String sequencePath(const String& id) {
   return String(SEQUENCES_DIR) + "/" + id + ".json";
 }
 
-// IDs are used as file names, so only allow lowercase letters and digits
-static bool isValidId(const String& id) {
+bool Storage::isValidId(const String& id) {
   if (id.length() == 0 || id.length() > MAX_ID_LENGTH)
     return false;
   for (char c : id) {

@@ -52,6 +52,7 @@ void ESPServer::sendStatus() {
   status["cameraConnected"] = intervalometer.camera.connected;
   status["cameraIP"] = intervalometer.camera.cameraIP;
   status["isRunning"] = intervalometer.isRunning;
+  status["isWaitingToStart"] = intervalometer.isWaitingToStart();
   status["isStopping"] = intervalometer.isStopping;
   status["timeUntilNext"] = intervalometer.timeUntilNext();
   status["shutterIsPressed"] = intervalometer.camera.shutterIsPressed;
@@ -137,17 +138,24 @@ bool ESPServer::popRequest(Request& request) {
 void ESPServer::initServer() {
   intervalometer.ir.begin();
   storage.begin();
+  scheduler.begin();
   restoreState();
   network.begin();
   initWebServer();
   initWebSocketServer();
+
+  if (isArmed)
+    intervalometer.resume();
 }
 
 // Files containing the last used settings and sequence
 static const char* SETTINGS_PATH = "/settings.json";
 static const char* LAST_SEQUENCE_PATH = "/last-sequence.json";
+static const char* ARMED_PATH = "/armed.json";
+static const char* TIMEZONE_PATH = "/timezone.json";
 
-// Restores what was in use before the board restarted, without starting anything
+// Restores what was in use before the board restarted. The sequence isn't started,
+// unless it was still waiting for its start time.
 void ESPServer::restoreState() {
   JsonDocument doc;
   if (storage.read(SETTINGS_PATH, doc)) {
@@ -159,6 +167,9 @@ void ESPServer::restoreState() {
     intervalometer.actions = doc["actions"];
     intervalometer.sequence = doc["sequence"];
   }
+  isArmed = storage.read(ARMED_PATH, doc);
+  if (storage.read(TIMEZONE_PATH, doc))
+    setTimezone(doc);
 }
 
 void ESPServer::connectCamera(JsonDocument& msg) {
@@ -186,7 +197,61 @@ void ESPServer::startSequence(JsonDocument& msg) {
     last["sequence"] = msg["sequence"];
     storage.write(LAST_SEQUENCE_PATH, last);
   }
+  setArmed(msg["sequence"][0]["timeMode"] == "at date/time");
   intervalometer.start(msg);
+}
+
+void ESPServer::setArmed(bool armed) {
+  if (armed && !isArmed) {
+    JsonDocument doc;
+    doc["armed"] = true;
+    storage.write(ARMED_PATH, doc);
+  } else if (!armed && isArmed) {
+    storage.remove(ARMED_PATH);
+  }
+  isArmed = armed;
+}
+
+void ESPServer::setTime(JsonDocument& msg, uint32_t clientId) {
+  // Time from the internet is more accurate than the device with the page
+  bool success = clientId != 0 && clockIsSynced() ? true : setEspTime(msg);
+  if (setTimezone(msg)) {
+    JsonDocument timezone;
+    for (const char* key :
+         {"utcOffset", "nextUTCOffset", "nextUTCOffsetTime"})
+      timezone[key] = msg[key];
+    storage.write(TIMEZONE_PATH, timezone);
+  }
+
+  // The page does this whenever it connects, so don't replace the last status
+  // message (which could be why a sequence failed)
+  if (clientId == 0) {
+    statusCode = success ? 200 : 400;
+    snprintf(statusMsg, sizeof(statusMsg), "%s",
+             success ? BOARD_NAME " clock set successfully."
+                     : "Time is missing or invalid.");
+  }
+  sendSchedules();
+}
+
+// Starts saved sequences that are due
+void ESPServer::runSchedules() {
+  std::vector<size_t> due = scheduler.getDue();
+  for (size_t i : due) {
+    Schedule& schedule = scheduler.schedules[i];
+    JsonDocument saved;
+    if (intervalometer.isRunning) {
+      schedule.lastResult = "skipped";
+    } else if (storage.loadSequence(schedule.sequenceId, saved)) {
+      schedule.lastResult = "started";
+      startSequence(saved);
+    } else {
+      schedule.lastResult = "failed";
+      sendStatus();
+    }
+  }
+  if (!due.empty())
+    sendSchedules();
 }
 
 // Sends the list of saved sequences to everyone
@@ -199,6 +264,17 @@ void ESPServer::sendLibrary() {
     obj["id"] = sequence.id;
     obj["name"] = sequence.name;
   }
+  String text;
+  serializeJson(doc, text);
+  Serial.println(text);
+  webSocket.textAll(text);
+}
+
+// Sends the schedules to everyone
+void ESPServer::sendSchedules() {
+  JsonDocument doc;
+  doc["type"] = "schedules";
+  scheduler.describe(doc);
   String text;
   serializeJson(doc, text);
   Serial.println(text);
@@ -255,16 +331,7 @@ void ESPServer::processMessage(const String& text, uint32_t clientId) {
   String command = msg["command"];
 
   if (command == "setTime") {
-    // Time from the internet is more accurate than the device with the page
-    bool success = clientId != 0 && clockIsSynced() ? true : setEspTime(msg);
-    // The page does this whenever it connects, so don't replace the last status
-    // message (which could be why a sequence failed)
-    if (clientId == 0) {
-      statusCode = success ? 200 : 400;
-      snprintf(statusMsg, sizeof(statusMsg), "%s",
-               success ? BOARD_NAME " clock set successfully."
-                       : "Time is missing or invalid.");
-    }
+    setTime(msg, clientId);
   } else if (command == "connect") {
     connectCamera(msg);
   } else if (command == "start") {
@@ -280,12 +347,21 @@ void ESPServer::processMessage(const String& text, uint32_t clientId) {
     sendLibrary();
   } else if (command == "deleteSequence") {
     storage.deleteSequence(msg["id"]);
+    if (statusCode == 200)
+      scheduler.removeForSequence(msg["id"]);
     sendLibrary();
+    sendSchedules();
+  } else if (command == "saveSchedule") {
+    scheduler.save(msg);
+    sendSchedules();
+  } else if (command == "deleteSchedule") {
+    scheduler.remove(msg["id"]);
+    sendSchedules();
   } else if (command == "scanWifi") {
-    network.scan(intervalometer.isRunning);
+    network.scan(intervalometer.isBusy());
   } else if (command == "joinWifi") {
     network.join(msg["ssid"] | "", msg["password"] | "",
-                 intervalometer.isRunning);
+                 intervalometer.isBusy());
   } else if (command == "forgetWifi") {
     network.forget();
   } else if (command == "stop") {
@@ -316,6 +392,7 @@ void ESPServer::loop() {
       sendStatus();
       sendLibrary();
       sendNetwork();
+      sendSchedules();
     } else {
       processMessage(request.text, request.clientId);
     }
@@ -327,9 +404,14 @@ void ESPServer::loop() {
     webSocket.cleanupClients();
   }
 
-  network.loop(intervalometer.isRunning);
-  if (updateClock())
+  network.loop(intervalometer.isBusy());
+  if (updateClock()) {
     sendStatus();
+    sendSchedules();
+  }
 
+  runSchedules();
   intervalometer.loop();
+  if (isArmed && !intervalometer.isRunning)
+    setArmed(false);
 }

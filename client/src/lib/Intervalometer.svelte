@@ -14,9 +14,16 @@
   onDestroy(() => clearInterval(interval));
 
   // Describes the running sequence, or otherwise the one being edited
-  $: summary = summarize($state.isRunning ? $state.actions : $actions);
+  $: shownActions = $state.isRunning ? $state.actions : $actions;
   $: startTime = ($state.isRunning && $state.loops[0]?.startTime) || now;
-  $: endTime = new Date(startTime + summary.duration * 1000);
+  $: summary = summarize(shownActions, startTime / 1000);
+  $: endTime = new Date((summary.start + summary.duration) * 1000);
+  $: startsLater = summary.start * 1000 > now;
+  $: hasPassed =
+    !$state.isRunning &&
+    shownActions.some(
+      ({ time, timeMode }) => timeMode === "at date/time" && time * 1000 < now
+    );
 
   const plural = (count: number, noun: string) =>
     `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
@@ -57,12 +64,27 @@
     <p>Loading...</p>
   {:else if $state.isStopping}
     <p>Intervalometer stopping after last action...</p>
+  {:else if $state.isWaitingToStart}
+    <p>Waiting for the start time...</p>
   {:else if $state.isRunning}
     <p>Intervalometer running...</p>
   {:else}
     <p>Intervalometer stopped.</p>
   {/if}
 
+  {#if hasPassed}
+    <p class="warning">
+      The sequence has a date/time that already passed, so that action won't wait.
+    </p>
+  {/if}
+  {#if startsLater}
+    <p>
+      {$state.isRunning ? "Starts" : "Would start"} at {formatTime(
+        new Date(summary.start * 1000),
+        true
+      )} (in {formatDuration(Math.round(summary.start - now / 1000))})
+    </p>
+  {/if}
   {#if summary.duration === Infinity}
     <p>Repeats until stopped.</p>
   {:else}

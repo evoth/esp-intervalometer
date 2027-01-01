@@ -33,6 +33,38 @@ bool setEspTime(JsonDocument doc) {
   return true;
 }
 
+static bool timezoneSet = false;
+static int utcOffset = 0;
+static int nextUTCOffset = 0;
+static int64_t nextUTCOffsetTime = 0;
+
+bool setTimezone(JsonVariantConst doc) {
+  if (!doc["utcOffset"].is<int>())
+    return false;
+  int offset = doc["utcOffset"];
+  int nextOffset = doc["nextUTCOffset"] | offset;
+  int64_t nextTime = doc["nextUTCOffsetTime"] | (int64_t)0;
+  if (abs(offset) > 24 * 60 || abs(nextOffset) > 24 * 60)
+    return false;
+  if (timezoneSet && offset == utcOffset && nextOffset == nextUTCOffset &&
+      nextTime == nextUTCOffsetTime)
+    return false;
+  timezoneSet = true;
+  utcOffset = offset;
+  nextUTCOffset = nextOffset;
+  nextUTCOffsetTime = nextTime;
+  return true;
+}
+
+bool timezoneIsSet() {
+  return timezoneSet;
+}
+
+int getUTCOffset(int64_t sec) {
+  return nextUTCOffsetTime > 0 && sec >= nextUTCOffsetTime ? nextUTCOffset
+                                                           : utcOffset;
+}
+
 // The internet time is updated every hour, so this means it stopped working
 static const uint64_t SYNC_EXPIRATION = 3 * 60 * 60 * 1000;
 static uint64_t lastSync = 0;

@@ -4,8 +4,10 @@
     currentSequence,
     isLoading,
     library,
+    schedules,
     socket,
   } from "../stores.js";
+  import { newId } from "../util/id.js";
   import { compileSequence } from "./actions.js";
   import Section from "./Section.svelte";
 
@@ -17,12 +19,6 @@
     $socket.send(JSON.stringify(message));
     $isLoading = true;
   };
-
-  // crypto.randomUUID() isn't available since the page isn't served over HTTPS
-  const newId = () =>
-    Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) =>
-      byte.toString(16).padStart(2, "0")
-    ).join("");
 
   const save = (id: string) => {
     send({
@@ -38,7 +34,11 @@
   const load = (id: string) => send({ command: "loadSequence", id });
 
   const remove = (id: string, name: string) => {
-    if (confirm(`Delete "${name}"?`)) send({ command: "deleteSequence", id });
+    const isScheduled = $schedules.some(({ sequenceId }) => sequenceId === id);
+    const question = isScheduled
+      ? `Delete "${name}" and its schedules?`
+      : `Delete "${name}"?`;
+    if (confirm(question)) send({ command: "deleteSequence", id });
   };
 </script>
 

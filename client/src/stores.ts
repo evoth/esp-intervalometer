@@ -19,6 +19,7 @@ export const state = writable({
   cameraConnected: false,
   cameraIP: "192.168.4.7",
   isRunning: false,
+  isWaitingToStart: false,
   isStopping: false,
   timeUntilNext: 0,
   shutterIsPressed: false,
@@ -36,6 +37,18 @@ export const state = writable({
 export const isLoading = writable(false);
 // Sequences saved on the ESP
 export const library = writable<{ id: string; name: string }[]>([]);
+// Times when saved sequences start repeatedly (see scheduler.h)
+export type Schedule = {
+  id: string;
+  sequenceId: string;
+  minutes: number;
+  days: number;
+  enabled: boolean;
+  nextRun?: number;
+  lastRun?: number;
+  lastResult?: string | null;
+};
+export const schedules = writable<Schedule[]>([]);
 // Wi-Fi network that the ESP joined, if any
 export const wifi = writable({
   state: "off" as "off" | "connecting" | "connected" | "failed",

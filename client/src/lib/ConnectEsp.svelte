@@ -7,11 +7,12 @@
     isConnected,
     isLoading,
     library,
+    schedules,
     socket,
     state,
     wifi,
   } from "../stores.js";
-  import { formatTime } from "../util/time.js";
+  import { formatTime, getTimezone } from "../util/time.js";
   import { cleanActions } from "./actions.js";
   import Section from "./Section.svelte";
   let espIPInput = $espIP;
@@ -35,6 +36,7 @@
         command: "setTime",
         sec: Math.floor(time / 1000),
         ms: time % 1000,
+        ...getTimezone(),
       })
     );
   };
@@ -52,6 +54,10 @@
       const stateJson = JSON.parse(event.data);
       if (stateJson.type === "library") {
         $library = stateJson.sequences;
+        return;
+      }
+      if (stateJson.type === "schedules") {
+        $schedules = stateJson.schedules;
         return;
       }
       if (stateJson.type === "wifi") {

@@ -3,6 +3,7 @@
   import ConnectEsp from "./lib/ConnectEsp.svelte";
   import Intervalometer from "./lib/Intervalometer.svelte";
   import SavedSequences from "./lib/SavedSequences.svelte";
+  import Schedules from "./lib/Schedules.svelte";
   import Sequence from "./lib/Sequence.svelte";
   import Shutter from "./lib/Shutter.svelte";
   import Status from "./lib/Status.svelte";
@@ -23,6 +24,7 @@
     <Intervalometer />
     <Sequence />
     <SavedSequences />
+    <Schedules />
     <Shutter />
     <Wifi />
   {/if}

@@ -20,6 +20,33 @@ export function formatDuration(seconds: number): string {
     .join(" ");
 }
 
+// Describes the local time zone for the ESP, including the next time it changes
+// because of daylight saving time (if that's within a year)
+export function getTimezone() {
+  const getOffset = (time: number) => -new Date(time).getTimezoneOffset();
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  const utcOffset = getOffset(now);
+
+  for (let end = now + DAY; end < now + 366 * DAY; end += DAY) {
+    if (getOffset(end) === utcOffset) continue;
+    // Narrow it down to the second
+    let before = end - DAY;
+    let after = end;
+    while (after - before > 1000) {
+      const middle = (before + after) / 2;
+      if (getOffset(middle) === utcOffset) before = middle;
+      else after = middle;
+    }
+    return {
+      utcOffset,
+      nextUTCOffset: getOffset(end),
+      nextUTCOffsetTime: Math.round(after / 60000) * 60,
+    };
+  }
+  return { utcOffset, nextUTCOffset: utcOffset, nextUTCOffsetTime: 0 };
+}
+
 // Formats a time, including the date if it isn't today
 export function formatTime(date: Date, showSeconds = false): string {
   const isToday = date.toDateString() === new Date().toDateString();

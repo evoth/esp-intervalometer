@@ -6,7 +6,8 @@
   let password = "";
 
   $: isBusy =
-    $state.isRunning || $wifi.isScanning || $wifi.state === "connecting";
+    ($state.isRunning && !$state.isWaitingToStart) ||
+    $wifi.isScanning || $wifi.state === "connecting";
 
   const send = (message: object) => {
     $socket.send(JSON.stringify(message));
@@ -86,7 +87,7 @@
   {#if $wifi.isSaved}
     <button class="inverse" on:click={forget}>Forget {$wifi.ssid}</button>
   {/if}
-  {#if $state.isRunning}
+  {#if $state.isRunning && !$state.isWaitingToStart}
     <p>Networks can't be changed while a sequence is running.</p>
   {/if}
 </Section>

@@ -20,6 +20,9 @@ class Storage {
   // IDs and names of saved sequences, sorted by name
   std::vector<SavedSequence> sequences;
 
+  // IDs are used as file names, so only allow lowercase letters and digits
+  static bool isValidId(const String& id);
+
   // Mounts the file system (formatting it the first time)
   void begin();
 

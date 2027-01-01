@@ -17,6 +17,7 @@ An ESP32/ESP8266-based web app and server that runs sequences of camera actions,
   - [Join a Wi-Fi network](#join-a-wi-fi-network)
   - [Creating a sequence](#creating-a-sequence)
   - [Saving sequences](#saving-sequences)
+  - [Starting at a certain time](#starting-at-a-certain-time)
   - [Example sequences](#example-sequences)
   - [Running a sequence](#running-a-sequence)
   - [Manual shutter control](#manual-shutter-control)
@@ -31,6 +32,7 @@ An ESP32/ESP8266-based web app and server that runs sequences of camera actions,
 - Nested loops, limited by duration and/or number of repetitions
 - Bulb exposures of any length
 - Infrared trigger for Canon cameras that support the RC-1 remote, including those without Wi-Fi
+- Actions at a certain date and time, and schedules that repeat on certain days of the week
 - Saved sequences that are stored on the board, as well as import and export as JSON files
 - Summary of how long a sequence will take, how many shots it has, and when it will finish
 - Can join your Wi-Fi network alongside its own, with an address like `http://esp-intervalometer.local`
@@ -175,9 +177,21 @@ A loop stops once it reaches its duration (in seconds) or number of repetitions,
 
 Use the `Saved sequences` section to save the current sequence on the ESP under a name, or to load and delete saved ones. They're kept in the board's flash, so there's no need for an SD card, and they stay there when restarting the board or uploading new firmware. Avoid saving while a sequence is running, since it can delay an action by up to about a second. The ESP8266 has less memory, so keep sequences to around 80 actions or fewer (loops help with this).
 
-The last sequence that was started is also remembered, and will be shown after the board restarts. It won't start again by itself.
+The last sequence that was started is also remembered, and will be shown after the board restarts. It won't start again by itself, unless it was still waiting for its start time.
 
 To back up a sequence or move it to another board, use `Export JSON` and `Import JSON` in the `Sequence` section.
+
+### Starting at a certain time
+
+To wait for a date and time, set the `Offset` of an action to `at date/time`. If it's the first action, the whole sequence starts then, so any `from start` times count from that moment. Actions whose date and time already passed run right away.
+
+To repeat a saved sequence, such as every night, use the `Schedules` section to choose the sequence, time, and days of the week. The time is in the time zone of the device that last opened the page, including changes for daylight saving time.
+
+Some things to note:
+
+- The ESP needs to know the time, which it forgets when it loses power. Open the page to set it, or [join a Wi-Fi network](#join-a-wi-fi-network) with internet access to set it automatically.
+- If power is lost while waiting for a start time, the ESP continues waiting once it knows the time again. If the start time passed while it was off, the sequence won't run.
+- Schedules that are missed are not run late. They're also skipped if another sequence is running, including one that's waiting for its start time.
 
 ### Example sequences
 
@@ -222,23 +236,25 @@ The ESP can also be used over USB serial at 115200 baud. Messages are JSON objec
 
 It accepts the same commands as the web interface:
 
-| Command                                                                                          | Description                                                             |
-| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| `{"command": "connect", "cameraIP": "192.168.4.7"}`                                              | Connect to the camera                                                   |
-| `{"command": "triggerShutter"}`                                                                  | Take a photo over Wi-Fi                                                 |
-| `{"command": "pressShutter"}`                                                                    | Press the shutter over Wi-Fi                                            |
-| `{"command": "releaseShutter"}`                                                                  | Release the shutter over Wi-Fi                                          |
-| `{"command": "triggerIR", "mode": "immediate"}`                                                  | Trigger by infrared (`mode` can also be `delayed`)                      |
-| `{"command": "start", "sequence": [...], "actions": [...]}`                                      | Start a sequence (see `Intervalometer.svelte` for the format)           |
-| `{"command": "saveSequence", "id": "moon", "name": "Moon", "sequence": [...], "actions": [...]}` | Save a sequence. The ID can have up to 16 lowercase letters and digits. |
-| `{"command": "startSaved", "id": "moon"}`                                                        | Start a saved sequence                                                  |
-| `{"command": "loadSequence", "id": "moon"}`                                                      | Get the actions of a saved sequence                                     |
-| `{"command": "deleteSequence", "id": "moon"}`                                                    | Delete a saved sequence                                                 |
-| `{"command": "stop"}`                                                                            | Stop the sequence, or stop immediately if it's already stopping         |
-| `{"command": "scanWifi"}`                                                                        | Search for Wi-Fi networks                                               |
-| `{"command": "joinWifi", "ssid": "Home", "password": "..."}`                                     | Join a Wi-Fi network                                                    |
-| `{"command": "forgetWifi"}`                                                                      | Leave the network and forget its password                               |
-| `{"command": "setTime", "sec": 1800000000, "ms": 0}`                                             | Set the clock, in time since the Unix epoch                             |
+| Command                                                                                                             | Description                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{"command": "connect", "cameraIP": "192.168.4.7"}`                                                                 | Connect to the camera                                                                                                                                                                        |
+| `{"command": "triggerShutter"}`                                                                                     | Take a photo over Wi-Fi                                                                                                                                                                      |
+| `{"command": "pressShutter"}`                                                                                       | Press the shutter over Wi-Fi                                                                                                                                                                 |
+| `{"command": "releaseShutter"}`                                                                                     | Release the shutter over Wi-Fi                                                                                                                                                               |
+| `{"command": "triggerIR", "mode": "immediate"}`                                                                     | Trigger by infrared (`mode` can also be `delayed`)                                                                                                                                           |
+| `{"command": "start", "sequence": [...], "actions": [...]}`                                                         | Start a sequence (see `Intervalometer.svelte` for the format)                                                                                                                                |
+| `{"command": "saveSequence", "id": "moon", "name": "Moon", "sequence": [...], "actions": [...]}`                    | Save a sequence. The ID can have up to 16 lowercase letters and digits.                                                                                                                      |
+| `{"command": "startSaved", "id": "moon"}`                                                                           | Start a saved sequence                                                                                                                                                                       |
+| `{"command": "loadSequence", "id": "moon"}`                                                                         | Get the actions of a saved sequence                                                                                                                                                          |
+| `{"command": "deleteSequence", "id": "moon"}`                                                                       | Delete a saved sequence                                                                                                                                                                      |
+| `{"command": "saveSchedule", "id": "nightly", "sequenceId": "moon", "minutes": 1260, "days": 127, "enabled": true}` | Start a saved sequence repeatedly. `minutes` is the local time in minutes after midnight, and `days` has a bit for each day of the week (Sunday is 1, Monday is 2, Tuesday is 4, and so on). |
+| `{"command": "deleteSchedule", "id": "nightly"}`                                                                    | Delete a schedule                                                                                                                                                                            |
+| `{"command": "stop"}`                                                                                               | Stop the sequence, or stop immediately if it's already stopping                                                                                                                              |
+| `{"command": "scanWifi"}`                                                                                           | Search for Wi-Fi networks                                                                                                                                                                    |
+| `{"command": "joinWifi", "ssid": "Home", "password": "..."}`                                                        | Join a Wi-Fi network                                                                                                                                                                         |
+| `{"command": "forgetWifi"}`                                                                                         | Leave the network and forget its password                                                                                                                                                    |
+| `{"command": "setTime", "sec": 1800000000, "ms": 0}`                                                                | Set the clock, in time since the Unix epoch. `utcOffset` (in minutes) can be added to set the time zone.                                                                                     |
 
 The ESP sends its status after each command and action. The `Dark frame cover` and `Device power` actions are also sent over serial when they run, which allows a connected computer or microcontroller to carry them out:
 

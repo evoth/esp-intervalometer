@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DateTimeInput from "../util/DateTimeInput.svelte";
   import SelectDropdown from "../util/SelectDropdown.svelte";
   import { ACTIONS_DEF, type Action } from "./actions";
 
@@ -6,6 +7,20 @@
   export let index;
   export let deleteAction;
   export let moveAction;
+
+  // The two kinds of times aren't interchangeable
+  let timeMode = action.timeMode;
+  const updateTimeMode = (newMode: Action["timeMode"]) => {
+    if (newMode === timeMode) return;
+    if (newMode === "at date/time") {
+      // Next full hour
+      action.time = (Math.floor(Date.now() / 3600000) + 1) * 3600;
+    } else if (timeMode === "at date/time") {
+      action.time = 0;
+    }
+    timeMode = newMode;
+  };
+  $: updateTimeMode(action.timeMode);
 
   const actionDef = ACTIONS_DEF[action.action];
 </script>
@@ -62,21 +77,25 @@
   </div>
   <label>
     Time:
-    <input
-      type="number"
-      step="any"
-      min="0"
-      bind:value={action.time}
-      placeholder="Time offset in seconds"
-    />
-    seconds
+    {#if action.timeMode === "at date/time"}
+      <DateTimeInput bind:value={action.time} />
+    {:else}
+      <input
+        type="number"
+        step="any"
+        min="0"
+        bind:value={action.time}
+        placeholder="Time offset in seconds"
+      />
+      seconds
+    {/if}
   </label>
   <div>
     <SelectDropdown
       label={"Offset"}
       buttonTitle={"Choose time offset mode"}
       bind:value={action.timeMode}
-      options={["from start", "after previous"]}
+      options={["from start", "after previous", "at date/time"]}
     />
   </div>
   {#each Object.keys(action.fields) as fieldKey}

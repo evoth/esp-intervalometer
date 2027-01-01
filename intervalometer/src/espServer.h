@@ -9,6 +9,7 @@
 #endif
 #include "intervalometer.h"
 #include "network.h"
+#include "scheduler.h"
 #include "storage.h"
 
 class ESPServer {
@@ -20,6 +21,7 @@ class ESPServer {
                   sendNetwork();
                   sendStatus();
                 }),
+        scheduler(storage),
         server(80),
         webSocketServer(81),
         webSocket("/") {}
@@ -32,10 +34,13 @@ class ESPServer {
   Intervalometer intervalometer;
   Storage storage;
   Network network;
+  Scheduler scheduler;
   AsyncWebServer server;
   AsyncWebServer webSocketServer;
   AsyncWebSocket webSocket;
   unsigned long lastCleanup = 0;
+  // Whether to keep waiting for the start time of the sequence after a restart
+  bool isArmed = false;
 
   // Partially received messages by client ID (only used in WebSocket events)
   std::map<uint32_t, String> partialMsgs;
@@ -68,6 +73,10 @@ class ESPServer {
   void startSequence(JsonDocument& msg);
   void sendLibrary();
   void sendNetwork();
+  void sendSchedules();
+  void setTime(JsonDocument& msg, uint32_t clientId);
+  void setArmed(bool armed);
+  void runSchedules();
   void sendSequence(const String& id, uint32_t clientId);
 };
 

@@ -35,8 +35,9 @@ type ActionDef = {
 export type Action = {
   action: string;
   fields: Record<string, string>;
+  // Seconds, or seconds since epoch for "at date/time"
   time: number;
-  timeMode: "from start" | "after previous";
+  timeMode: "from start" | "after previous" | "at date/time";
 };
 
 // export type AnyAction = {
