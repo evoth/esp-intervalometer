@@ -51,11 +51,15 @@ int CCAPI::request(const char* method, const char* url, const char* body) {
   return statusCode;
 }
 
+void CCAPI::setIP(const char* ip) {
+  snprintf(cameraIP, sizeof(cameraIP), "%s", ip);
+  snprintf(apiUrl, sizeof(apiUrl), apiUrlTemplate, cameraIP);
+}
+
 // Sends a GET request to base CCAPI URL to establish connection
 void CCAPI::connect(JsonDocument doc) {
   String cameraIPTemp = doc["cameraIP"];
-  snprintf(cameraIP, sizeof(cameraIP), "%s", cameraIPTemp.c_str());
-  snprintf(apiUrl, sizeof(apiUrl), apiUrlTemplate, cameraIP);
+  setIP(cameraIPTemp.c_str());
 
   if (request("GET", apiUrl) != HTTP_CODE_OK) {
     connected = false;

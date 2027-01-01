@@ -363,3 +363,38 @@ export const ACTIONS_DEF: Record<string, ActionDef> = {
     },
   },
 };
+
+// Removes anything that the editor can't display from actions that came from a
+// file or the ESP, such as types of actions that don't exist in this version
+export function cleanActions(actions: unknown): Action[] {
+  if (!Array.isArray(actions)) return [];
+  return actions
+    .filter((action) => Object.hasOwn(ACTIONS_DEF, action?.action))
+    .map((action) => ({
+      ...action,
+      fields: Object.fromEntries(
+        Object.entries(action.fields ?? {}).filter(([name]) =>
+          Object.hasOwn(ACTIONS_DEF[action.action].fields, name)
+        )
+      ),
+    }));
+}
+
+// Converts actions from the editor to the format that the ESP executes
+export function compileSequence(actions: Action[]) {
+  return actions.map((action) => {
+    const actionDef = ACTIONS_DEF[action.action];
+    const body = JSON.parse(JSON.stringify(actionDef.body));
+    for (const fieldName in action.fields) {
+      body[actionDef.fields[fieldName].key] = action.fields[fieldName];
+    }
+    return {
+      actionName: action.action,
+      actionType: actionDef.actionType,
+      time: action.time,
+      timeMode: action.timeMode,
+      body,
+      ...actionDef.staticFields,
+    };
+  });
+}

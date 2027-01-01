@@ -2,6 +2,7 @@
   import ConnectCamera from "./lib/ConnectCamera.svelte";
   import ConnectEsp from "./lib/ConnectEsp.svelte";
   import Intervalometer from "./lib/Intervalometer.svelte";
+  import SavedSequences from "./lib/SavedSequences.svelte";
   import Sequence from "./lib/Sequence.svelte";
   import Shutter from "./lib/Shutter.svelte";
   import Status from "./lib/Status.svelte";
@@ -20,6 +21,7 @@
     <ConnectCamera />
     <Intervalometer />
     <Sequence />
+    <SavedSequences />
     <Shutter />
   {/if}
 </main>

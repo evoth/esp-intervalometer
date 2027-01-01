@@ -50,9 +50,10 @@ void Intervalometer::action() {
     return;
   }
 
-  Loop& currentLoop = loops.back();
-
-  if (actionIndex >= sequence.size() || endLoop) {
+  // Reaching the end of the sequence ends every loop that's still open
+  while (!loops.empty() && (endLoop || actionIndex >= sequence.size())) {
+    endLoop = false;
+    Loop& currentLoop = loops.back();
     currentLoop.completedReps++;
 
     if (isStopping) {
@@ -60,18 +61,18 @@ void Intervalometer::action() {
       return;
     }
 
+    statusCode = 0;
     if ((currentLoop.repetitions > 0 &&
          currentLoop.completedReps >= currentLoop.repetitions) ||
         (currentLoop.duration > 0 &&
          millis() - currentLoop.startTime >= currentLoop.duration * 1000)) {
       loops.pop_back();
-      statusCode = 0;
       snprintf(statusMsg, sizeof(statusMsg), "Ending loop...");
     } else {
       actionIndex = currentLoop.startIndex;
       currentLoop.cycleTime = millis();
-      statusCode = 0;
       snprintf(statusMsg, sizeof(statusMsg), "Restarting loop...");
+      break;
     }
   }
 
@@ -125,7 +126,17 @@ void Intervalometer::stop() {
 void Intervalometer::stopAfterLast() {
   // Stop immediately if not running or already stopping
   if (!isRunning || isStopping) {
+    // Don't leave a bulb exposure running. This isn't possible for infrared,
+    // since there's no way to know whether the shutter is open.
+    bool wasPressed = isRunning && camera.shutterIsPressed;
+    if (wasPressed)
+      camera.releaseShutter();
     stop();
+    if (wasPressed && camera.shutterIsPressed) {
+      statusCode = 500;
+      snprintf(statusMsg, sizeof(statusMsg),
+               "Intervalometer stopped, but could not release the shutter.");
+    }
     return;
   }
   isStopping = true;

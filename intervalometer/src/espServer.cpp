@@ -107,7 +107,7 @@ void ESPServer::onWebSocketEvent(AsyncWebSocketClient* client,
                                  size_t len) {
   switch (type) {
     case WS_EVT_CONNECT:
-      pushRequest({Request::Status, ""});
+      pushRequest({Request::Status, "", client->id()});
       break;
     case WS_EVT_DISCONNECT:
       partialMsgs.erase(client->id());
@@ -123,7 +123,7 @@ void ESPServer::onWebSocketEvent(AsyncWebSocketClient* client,
         partialMsg = "";
       partialMsg.concat((const char*)data, len);
       if (info->final && info->index + len == info->len) {
-        pushRequest({Request::Message, partialMsg});
+        pushRequest({Request::Message, partialMsg, client->id()});
         partialMsgs.erase(client->id());
       }
     } break;
@@ -153,13 +153,95 @@ bool ESPServer::popRequest(Request& request) {
 
 void ESPServer::initServer() {
   intervalometer.ir.begin();
+  storage.begin();
+  restoreState();
   initAP();
   initWebServer();
   initWebSocketServer();
 }
 
+// Files containing the last used settings and sequence
+static const char* SETTINGS_PATH = "/settings.json";
+static const char* LAST_SEQUENCE_PATH = "/last-sequence.json";
+
+// Restores what was in use before the board restarted, without starting anything
+void ESPServer::restoreState() {
+  JsonDocument doc;
+  if (storage.read(SETTINGS_PATH, doc)) {
+    const char* cameraIP = doc["cameraIP"] | "";
+    if (cameraIP[0] != '\0')
+      intervalometer.camera.setIP(cameraIP);
+  }
+  if (storage.read(LAST_SEQUENCE_PATH, doc)) {
+    intervalometer.actions = doc["actions"];
+    intervalometer.sequence = doc["sequence"];
+  }
+}
+
+void ESPServer::connectCamera(JsonDocument& msg) {
+  String previousIP = intervalometer.camera.cameraIP;
+  intervalometer.camera.connect(msg);
+
+  // Only write when something changed, to avoid wearing out the flash
+  if (previousIP != intervalometer.camera.cameraIP) {
+    JsonDocument settings;
+    storage.read(SETTINGS_PATH, settings);
+    settings["cameraIP"] = intervalometer.camera.cameraIP;
+    storage.write(SETTINGS_PATH, settings);
+  }
+}
+
+void ESPServer::startSequence(JsonDocument& msg) {
+  // Save before starting so that it doesn't affect the timing
+  bool changed = intervalometer.sequence.as<JsonVariantConst>() !=
+                     msg["sequence"].as<JsonVariantConst>() ||
+                 intervalometer.actions.as<JsonVariantConst>() !=
+                     msg["actions"].as<JsonVariantConst>();
+  if (changed && msg["sequence"].size() > 0) {
+    JsonDocument last;
+    last["actions"] = msg["actions"];
+    last["sequence"] = msg["sequence"];
+    storage.write(LAST_SEQUENCE_PATH, last);
+  }
+  intervalometer.start(msg);
+}
+
+// Sends the list of saved sequences to everyone
+void ESPServer::sendLibrary() {
+  JsonDocument doc;
+  doc["type"] = "library";
+  JsonArray sequences = doc["sequences"].to<JsonArray>();
+  for (const SavedSequence& sequence : storage.sequences) {
+    JsonObject obj = sequences.add<JsonObject>();
+    obj["id"] = sequence.id;
+    obj["name"] = sequence.name;
+  }
+  String text;
+  serializeJson(doc, text);
+  Serial.println(text);
+  webSocket.textAll(text);
+}
+
+// Sends a saved sequence to only the client that asked for it, since it replaces
+// what they're editing
+void ESPServer::sendSequence(const String& id, uint32_t clientId) {
+  JsonDocument doc;
+  if (!storage.loadSequence(id, doc))
+    return;
+  doc["type"] = "sequence";
+  doc["id"] = id;
+  // Only needed for starting it
+  doc.remove("sequence");
+  String text;
+  serializeJson(doc, text);
+  if (clientId == 0)
+    Serial.println(text);
+  else
+    webSocket.text(clientId, text);
+}
+
 // Execute command from a WebSocket or serial message
-void ESPServer::processMessage(const String& text) {
+void ESPServer::processMessage(const String& text, uint32_t clientId) {
   JsonDocument msg;
   if (deserializeJson(msg, text))
     return;
@@ -169,9 +251,21 @@ void ESPServer::processMessage(const String& text) {
   if (command == "setTime") {
     setEspTime(msg);
   } else if (command == "connect") {
-    intervalometer.camera.connect(msg);
+    connectCamera(msg);
   } else if (command == "start") {
-    intervalometer.start(msg);
+    startSequence(msg);
+  } else if (command == "startSaved") {
+    JsonDocument saved;
+    if (storage.loadSequence(msg["id"], saved))
+      startSequence(saved);
+  } else if (command == "loadSequence") {
+    sendSequence(msg["id"], clientId);
+  } else if (command == "saveSequence") {
+    storage.saveSequence(msg["id"], msg["name"], msg);
+    sendLibrary();
+  } else if (command == "deleteSequence") {
+    storage.deleteSequence(msg["id"]);
+    sendLibrary();
   } else if (command == "stop") {
     intervalometer.stopAfterLast();
   } else if (command == "triggerShutter") {
@@ -196,10 +290,12 @@ void ESPServer::loop() {
 
   Request request;
   if (popRequest(request)) {
-    if (request.type == Request::Status)
+    if (request.type == Request::Status) {
       sendStatus();
-    else
-      processMessage(request.text);
+      sendLibrary();
+    } else {
+      processMessage(request.text, request.clientId);
+    }
   }
 
   // Frees clients that disconnected or exceed the limit

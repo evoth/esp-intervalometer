@@ -8,6 +8,7 @@
 #include <mutex>
 #endif
 #include "intervalometer.h"
+#include "storage.h"
 
 class ESPServer {
  public:
@@ -23,6 +24,7 @@ class ESPServer {
 
  private:
   Intervalometer intervalometer;
+  Storage storage;
   AsyncWebServer server;
   AsyncWebServer webSocketServer;
   AsyncWebSocket webSocket;
@@ -36,6 +38,8 @@ class ESPServer {
   struct Request {
     enum { Message, Status } type;
     String text;
+    // WebSocket client that sent the message, or 0 for serial
+    uint32_t clientId;
   };
   std::deque<Request> requests;
 #if defined(ESP32)
@@ -52,7 +56,12 @@ class ESPServer {
                         size_t len);
   void pushRequest(Request request);
   bool popRequest(Request& request);
-  void processMessage(const String& text);
+  void processMessage(const String& text, uint32_t clientId = 0);
+  void restoreState();
+  void connectCamera(JsonDocument& msg);
+  void startSequence(JsonDocument& msg);
+  void sendLibrary();
+  void sendSequence(const String& id, uint32_t clientId);
 };
 
 #endif

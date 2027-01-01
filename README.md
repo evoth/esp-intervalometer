@@ -15,6 +15,7 @@ An ESP32/ESP8266-based web app and server that runs sequences of camera actions,
   - [Connect phone or computer](#connect-phone-or-computer)
   - [Connect camera](#connect-camera)
   - [Creating a sequence](#creating-a-sequence)
+  - [Saving sequences](#saving-sequences)
   - [Example sequences](#example-sequences)
   - [Running a sequence](#running-a-sequence)
   - [Manual shutter control](#manual-shutter-control)
@@ -29,7 +30,9 @@ An ESP32/ESP8266-based web app and server that runs sequences of camera actions,
 - Nested loops, limited by duration and/or number of repetitions
 - Bulb exposures of any length
 - Infrared trigger for Canon cameras that support the RC-1 remote, including those without Wi-Fi
-- Import and export of sequences as JSON files
+- Saved sequences that are stored on the board, as well as import and export as JSON files
+- Summary of how long a sequence will take, how many shots it has, and when it will finish
+- Remembers the last used sequence and camera IP address across restarts
 - Serial interface for controlling the intervalometer, or for having it control other devices
 - Realtime status updates across multiple devices using WebSockets
 - Simple design for easy operation on mobile devices, made with Svelte
@@ -148,7 +151,13 @@ Each action has a time in seconds, which is measured in one of two ways:
 
 A loop stops once it reaches its duration (in seconds) or number of repetitions, whichever comes first. A value of 0 means no limit, so a loop with both set to 0 repeats until you stop it. The duration is only checked at the end of each cycle, so the last cycle is never cut short. Loops can be placed inside of other loops.
 
-The ESP remembers the last sequence that was started, but only until it loses power. To keep a sequence, use `Export JSON` to save it as a file and `Import JSON` to load it later.
+### Saving sequences
+
+Use the `Saved sequences` section to save the current sequence on the ESP under a name, or to load and delete saved ones. They're kept in the board's flash, so there's no need for an SD card, and they stay there when restarting the board or uploading new firmware. Avoid saving while a sequence is running, since it can delay an action by up to about a second.
+
+The last sequence that was started is also remembered, and will be shown after the board restarts. It won't start again by itself.
+
+To back up a sequence or move it to another board, use `Export JSON` and `Import JSON` in the `Sequence` section.
 
 ### Example sequences
 
@@ -179,9 +188,9 @@ Leave enough time between photos for the camera to save each one. For bulb expos
 2. Get the camera ready:
    - Wi-Fi: Connect the camera to the network, then use the `Connect camera` section of the interface.
    - Infrared: Put the camera in remote control mode, with the LED aimed at the IR receiver on the front of the camera.
-3. Press `Start` in the `Intervalometer` section. The sequence runs on the ESP, so you can close the page or disconnect.
+3. Check the total time and number of shots in the `Intervalometer` section, then press `Start`. The sequence runs on the ESP, so you can close the page or disconnect.
 4. Check on the progress in the `Status` section at the top, including the next action and the current cycle of each loop.
-5. Press `Stop` to stop at the end of the current loop cycle. To stop right away, press `Stop immediately` afterwards. If this happens during a bulb exposure, you will need to close the shutter yourself using the `Shutter` section.
+5. Press `Stop` to stop at the end of the current loop cycle. To stop right away, press `Stop immediately` afterwards. If this happens during a bulb exposure that was started over Wi-Fi, the shutter will be released. For infrared, you will need to close it yourself using the `Shutter` section, since the ESP can't tell whether it's open.
 
 ### Manual shutter control
 
@@ -193,16 +202,20 @@ The ESP can also be used over USB serial at 115200 baud. Messages are JSON objec
 
 It accepts the same commands as the web interface:
 
-| Command                                                     | Description                                                     |
-| ----------------------------------------------------------- | --------------------------------------------------------------- |
-| `{"command": "connect", "cameraIP": "192.168.4.7"}`         | Connect to the camera                                           |
-| `{"command": "triggerShutter"}`                             | Take a photo over Wi-Fi                                         |
-| `{"command": "pressShutter"}`                               | Press the shutter over Wi-Fi                                    |
-| `{"command": "releaseShutter"}`                             | Release the shutter over Wi-Fi                                  |
-| `{"command": "triggerIR", "mode": "immediate"}`             | Trigger by infrared (`mode` can also be `delayed`)              |
-| `{"command": "start", "sequence": [...], "actions": [...]}` | Start a sequence (see `Intervalometer.svelte` for the format)   |
-| `{"command": "stop"}`                                       | Stop the sequence, or stop immediately if it's already stopping |
-| `{"command": "setTime", "sec": 1700000000, "ms": 0}`        | Set the clock, in time since the Unix epoch                     |
+| Command                                                                                          | Description                                                             |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| `{"command": "connect", "cameraIP": "192.168.4.7"}`                                              | Connect to the camera                                                   |
+| `{"command": "triggerShutter"}`                                                                  | Take a photo over Wi-Fi                                                 |
+| `{"command": "pressShutter"}`                                                                    | Press the shutter over Wi-Fi                                            |
+| `{"command": "releaseShutter"}`                                                                  | Release the shutter over Wi-Fi                                          |
+| `{"command": "triggerIR", "mode": "immediate"}`                                                  | Trigger by infrared (`mode` can also be `delayed`)                      |
+| `{"command": "start", "sequence": [...], "actions": [...]}`                                      | Start a sequence (see `Intervalometer.svelte` for the format)           |
+| `{"command": "saveSequence", "id": "moon", "name": "Moon", "sequence": [...], "actions": [...]}` | Save a sequence. The ID can have up to 16 lowercase letters and digits. |
+| `{"command": "startSaved", "id": "moon"}`                                                        | Start a saved sequence                                                  |
+| `{"command": "loadSequence", "id": "moon"}`                                                      | Get the actions of a saved sequence                                     |
+| `{"command": "deleteSequence", "id": "moon"}`                                                    | Delete a saved sequence                                                 |
+| `{"command": "stop"}`                                                                            | Stop the sequence, or stop immediately if it's already stopping         |
+| `{"command": "setTime", "sec": 1700000000, "ms": 0}`                                             | Set the clock, in time since the Unix epoch                             |
 
 The ESP sends its status after each command and action. The `Dark frame cover` and `Device power` actions are also sent over serial when they run, which allows a connected computer or microcontroller to carry them out:
 
@@ -235,6 +248,7 @@ New types of actions can be added in `client/src/lib/actions.ts`.
 ## To-do
 
 - Clean up code and migrate to Svelte 5
+- Keep logs of sequences that were run (with a size limit)
 - Better error handling (count number, notify user, etc.)
 - Ability to connect multiple cameras?
 - Other features like LCD off, more status info, etc.

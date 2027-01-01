@@ -15,7 +15,7 @@ export const state = writable({
   isStopping: false,
   timeUntilNext: 0,
   shutterIsPressed: false,
-  actions: [],
+  actions: [] as Action[],
   actionIndex: 0,
   loops: [] as {
     startIndex: number;
@@ -27,6 +27,12 @@ export const state = writable({
   }[],
 });
 export const isLoading = writable(false);
+// Sequences saved on the ESP
+export const library = writable<{ id: string; name: string }[]>([]);
+// Saved sequence that is currently being edited, if any
+export const currentSequence = writable<{ id?: string; name: string }>({
+  name: "",
+});
 export const socket = writable<WebSocket>();
 export const actions = writable<Action[]>([
   {

@@ -1,12 +1,15 @@
 <script lang="ts">
   import {
     actions,
+    currentSequence,
     espIP,
     isConnected,
     isLoading,
+    library,
     socket,
     state,
   } from "../stores.js";
+  import { cleanActions } from "./actions.js";
   import Section from "./Section.svelte";
   let espIPInput = $espIP;
   let isConnecting: boolean | undefined;
@@ -18,13 +21,23 @@
     $socket?.close();
     $socket = new WebSocket(`ws://${$espIP}:81`);
     $socket.addEventListener("message", (event) => {
-      numUpdates++;
       const stateJson = JSON.parse(event.data);
+      if (stateJson.type === "library") {
+        $library = stateJson.sequences;
+        return;
+      }
+      if (stateJson.type === "sequence") {
+        $actions = cleanActions(stateJson.actions);
+        $currentSequence = { id: stateJson.id, name: stateJson.name };
+        return;
+      }
+      numUpdates++;
       for (const loop of stateJson.loops) {
         const now = Date.now();
         loop.startTime = now - (stateJson.millis - loop.startTime);
         loop.cycleTime = now - (stateJson.millis - loop.cycleTime);
       }
+      stateJson.actions = cleanActions(stateJson.actions);
       $state = stateJson;
       if (numUpdates == 1) $actions = $state.actions;
       $isLoading = false;
