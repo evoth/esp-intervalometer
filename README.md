@@ -44,6 +44,7 @@ An ESP32/ESP8266-based web app and server that runs sequences of camera actions,
 [<img src="screenshots/screenshot_1.png" alt="Screenshot showing options to connect ESP and camera" width="200">](/screenshots/screenshot_1.png)
 [<img src="screenshots/screenshot_2.png" alt="Screenshot showing sequence editor" width="200">](/screenshots/screenshot_2.png)
 [<img src="screenshots/screenshot_3.png" alt="Screenshot showing sequence in progress" width="200">](/screenshots/screenshot_3.png)
+[<img src="screenshots/screenshot_5.png" alt="Screenshot showing sequence summary and saved sequences" width="200">](/screenshots/screenshot_5.png)
 [<img src="screenshots/screenshot_4.png" alt="Screenshot showing example of error message" width="200">](/screenshots/screenshot_4.png)
 
 ## Installation
@@ -153,7 +154,7 @@ A loop stops once it reaches its duration (in seconds) or number of repetitions,
 
 ### Saving sequences
 
-Use the `Saved sequences` section to save the current sequence on the ESP under a name, or to load and delete saved ones. They're kept in the board's flash, so there's no need for an SD card, and they stay there when restarting the board or uploading new firmware. Avoid saving while a sequence is running, since it can delay an action by up to about a second.
+Use the `Saved sequences` section to save the current sequence on the ESP under a name, or to load and delete saved ones. They're kept in the board's flash, so there's no need for an SD card, and they stay there when restarting the board or uploading new firmware. Avoid saving while a sequence is running, since it can delay an action by up to about a second. The ESP8266 has less memory, so keep sequences to around 80 actions or fewer (loops help with this).
 
 The last sequence that was started is also remembered, and will be shown after the board restarts. It won't start again by itself.
 

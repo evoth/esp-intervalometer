@@ -243,8 +243,20 @@ void ESPServer::sendSequence(const String& id, uint32_t clientId) {
 // Execute command from a WebSocket or serial message
 void ESPServer::processMessage(const String& text, uint32_t clientId) {
   JsonDocument msg;
-  if (deserializeJson(msg, text))
+  DeserializationError error = deserializeJson(msg, text);
+  if (error) {
+    // Long sequences can run out of memory, especially on the ESP8266
+    if (error == DeserializationError::NoMemory ||
+        error == DeserializationError::IncompleteInput) {
+      statusCode = 507;
+      snprintf(statusMsg, sizeof(statusMsg),
+               "Message was incomplete or too long. Try using fewer actions.");
+      // Free up memory for the status
+      msg.clear();
+      sendStatus();
+    }
     return;
+  }
 
   String command = msg["command"];
 
