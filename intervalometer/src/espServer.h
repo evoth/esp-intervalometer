@@ -8,12 +8,18 @@
 #include <mutex>
 #endif
 #include "intervalometer.h"
+#include "network.h"
 #include "storage.h"
 
 class ESPServer {
  public:
   ESPServer()
       : intervalometer([this]() { sendStatus(); }),
+        network(storage,
+                [this]() {
+                  sendNetwork();
+                  sendStatus();
+                }),
         server(80),
         webSocketServer(81),
         webSocket("/") {}
@@ -25,6 +31,7 @@ class ESPServer {
  private:
   Intervalometer intervalometer;
   Storage storage;
+  Network network;
   AsyncWebServer server;
   AsyncWebServer webSocketServer;
   AsyncWebSocket webSocket;
@@ -46,7 +53,6 @@ class ESPServer {
   std::mutex requestsMutex;
 #endif
 
-  void initAP();
   void initWebServer();
   void initWebSocketServer();
   void onWebSocketEvent(AsyncWebSocketClient* client,
@@ -61,6 +67,7 @@ class ESPServer {
   void connectCamera(JsonDocument& msg);
   void startSequence(JsonDocument& msg);
   void sendLibrary();
+  void sendNetwork();
   void sendSequence(const String& id, uint32_t clientId);
 };
 

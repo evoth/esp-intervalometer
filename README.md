@@ -14,6 +14,7 @@ An ESP32/ESP8266-based web app and server that runs sequences of camera actions,
 - [Usage](#usage)
   - [Connect phone or computer](#connect-phone-or-computer)
   - [Connect camera](#connect-camera)
+  - [Join a Wi-Fi network](#join-a-wi-fi-network)
   - [Creating a sequence](#creating-a-sequence)
   - [Saving sequences](#saving-sequences)
   - [Example sequences](#example-sequences)
@@ -32,7 +33,8 @@ An ESP32/ESP8266-based web app and server that runs sequences of camera actions,
 - Infrared trigger for Canon cameras that support the RC-1 remote, including those without Wi-Fi
 - Saved sequences that are stored on the board, as well as import and export as JSON files
 - Summary of how long a sequence will take, how many shots it has, and when it will finish
-- Sets the board's clock automatically when the page connects
+- Can join your Wi-Fi network alongside its own, with an address like `http://esp-intervalometer.local`
+- Sets the board's clock automatically, from the page or from the internet
 - Remembers the last used sequence and camera IP address across restarts
 - Serial interface for controlling the intervalometer, or for having it control other devices
 - Realtime status updates across multiple devices using WebSockets
@@ -109,7 +111,7 @@ While powered, the ESP creates a Wi-Fi network with these defaults:
 - Password: `defgecd7`
 - IP address of the board: `192.168.4.1`
 
-The SSID and password can be changed in `intervalometer/src/espServer.cpp`.
+The SSID and password can be changed in `intervalometer/src/network.cpp`.
 
 ### Connect phone or computer
 
@@ -132,6 +134,22 @@ _Note: These instructions are written for the Canon EOS M200, but other camera m
 6. Locate the `Connect camera` section of the ESP Intervalometer interface on your other connected device (see [above](#connect-phone-or-computer)). Enter the IP address shown on the camera. For example, if the camera shows `http://192.168.4.7:8080/ccapi`, only enter `192.168.4.7`. Then, press the `Connect` button.
 7. The camera should briefly show a screen that says `Settings complete`, then give the option to disconnect, which means the connection has been saved.
 8. In the future, you can connect to the network by selecting `Connect` in the main `Camera Control API` screen and selecting the network name.
+
+### Join a Wi-Fi network
+
+The ESP can also join an existing 2.4 GHz network, so that you can open the page without switching networks. Its own network stays available.
+
+1. In the `Wi-Fi network` section, press `Search for networks` and choose yours (or type its name).
+2. Enter the password and press `Join network`. The page may disconnect for a few seconds, since the ESP might have to switch channels.
+3. From that network, open `http://esp-intervalometer.local` or the IP address that's shown. If another board already uses that name, part of its MAC address is added.
+
+Some things to note:
+
+- There is no login, so anyone on that network can open the page and control the camera.
+- The password is stored unencrypted on the board. Use `Forget` to remove it.
+- While connected to the internet, the ESP gets the time from `pool.ntp.org` or `time.nist.gov`.
+- If the network isn't available, the ESP only looks for it for 20 seconds, then every 5 minutes while no sequence is running. This is because searching interrupts its own network, which the camera may be using.
+- Networks that use 192.168.4.x addresses won't work, since the ESP's own network uses those.
 
 ### Creating a sequence
 
@@ -217,6 +235,9 @@ It accepts the same commands as the web interface:
 | `{"command": "loadSequence", "id": "moon"}`                                                      | Get the actions of a saved sequence                                     |
 | `{"command": "deleteSequence", "id": "moon"}`                                                    | Delete a saved sequence                                                 |
 | `{"command": "stop"}`                                                                            | Stop the sequence, or stop immediately if it's already stopping         |
+| `{"command": "scanWifi"}`                                                                        | Search for Wi-Fi networks                                               |
+| `{"command": "joinWifi", "ssid": "Home", "password": "..."}`                                     | Join a Wi-Fi network                                                    |
+| `{"command": "forgetWifi"}`                                                                      | Leave the network and forget its password                               |
 | `{"command": "setTime", "sec": 1800000000, "ms": 0}`                                             | Set the clock, in time since the Unix epoch                             |
 
 The ESP sends its status after each command and action. The `Dark frame cover` and `Device power` actions are also sent over serial when they run, which allows a connected computer or microcontroller to carry them out:

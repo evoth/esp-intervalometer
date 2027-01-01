@@ -7,6 +7,7 @@
   import Shutter from "./lib/Shutter.svelte";
   import Status from "./lib/Status.svelte";
   import ThemeToggle from "./lib/ThemeToggle.svelte";
+  import Wifi from "./lib/Wifi.svelte";
   import { isConnected } from "./stores.js";
 </script>
 
@@ -23,6 +24,7 @@
     <Sequence />
     <SavedSequences />
     <Shutter />
+    <Wifi />
   {/if}
 </main>
 

@@ -9,12 +9,15 @@
     library,
     socket,
     state,
+    wifi,
   } from "../stores.js";
   import { formatTime } from "../util/time.js";
   import { cleanActions } from "./actions.js";
   import Section from "./Section.svelte";
   let espIPInput = $espIP;
   let isConnecting: boolean | undefined;
+  // Whether the user chose to disconnect
+  let isDisconnected = false;
 
   let numUpdates = 0;
 
@@ -36,14 +39,23 @@
     );
   };
 
+  let reconnectTimeout: number | undefined;
+  onDestroy(() => clearTimeout(reconnectTimeout));
+
   const connect = () => {
+    clearTimeout(reconnectTimeout);
     $espIP = espIPInput;
     $socket?.close();
-    $socket = new WebSocket(`ws://${$espIP}:81`);
-    $socket.addEventListener("message", (event) => {
+    const newSocket = new WebSocket(`ws://${$espIP}:81`);
+    $socket = newSocket;
+    newSocket.addEventListener("message", (event) => {
       const stateJson = JSON.parse(event.data);
       if (stateJson.type === "library") {
         $library = stateJson.sequences;
+        return;
+      }
+      if (stateJson.type === "wifi") {
+        $wifi = stateJson;
         return;
       }
       if (stateJson.type === "sequence") {
@@ -64,19 +76,27 @@
       if (numUpdates == 1) $actions = $state.actions;
       $isLoading = false;
     });
-    $socket.addEventListener("open", (event) => {
+    newSocket.addEventListener("open", () => {
       $isConnected = true;
       isConnecting = false;
       setClock();
     });
-    $socket.addEventListener("close", (event) => {
+    newSocket.addEventListener("close", () => {
+      // Ignore connections that were already replaced
+      if ($socket !== newSocket) return;
       $isConnected = false;
       isConnecting = false;
+      $isLoading = false;
+      // The connection can drop for a moment (e.g. when the ESP joins a network)
+      if (!isDisconnected) reconnectTimeout = setTimeout(connect, 3000);
     });
     isConnecting = true;
+    isDisconnected = false;
   };
 
   const disconnect = () => {
+    isDisconnected = true;
+    clearTimeout(reconnectTimeout);
     $socket?.close();
   };
 

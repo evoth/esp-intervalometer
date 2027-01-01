@@ -1,5 +1,12 @@
 #include "clock.h"
 #include "platform.h"
+#include <sys/time.h>
+#include <time.h>
+#if defined(ESP32)
+#include <esp_sntp.h>
+#else
+#include <coredecls.h>
+#endif
 
 static int64_t epochOffset = 0;
 static bool isSet = false;
@@ -23,5 +30,40 @@ bool setEspTime(JsonDocument doc) {
     return false;
   epochOffset = sec * 1000 + ms - (int64_t)millis64();
   isSet = true;
+  return true;
+}
+
+// The internet time is updated every hour, so this means it stopped working
+static const uint64_t SYNC_EXPIRATION = 3 * 60 * 60 * 1000;
+static uint64_t lastSync = 0;
+// Set from another task on the ESP32
+static volatile bool syncReceived = false;
+
+bool clockIsSynced() {
+  return lastSync > 0 && millis64() - lastSync < SYNC_EXPIRATION;
+}
+
+void startClockSync() {
+#if defined(ESP32)
+  sntp_set_time_sync_notification_cb(
+      [](struct timeval* tv) { syncReceived = true; });
+#else
+  settimeofday_cb([](bool fromSNTP) { syncReceived = fromSNTP; });
+#endif
+  configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+}
+
+bool updateClock() {
+  if (!syncReceived)
+    return false;
+  syncReceived = false;
+  struct timeval tv;
+  gettimeofday(&tv, nullptr);
+  if (tv.tv_sec < MIN_EPOCH_SEC)
+    return false;
+  epochOffset =
+      (int64_t)tv.tv_sec * 1000 + tv.tv_usec / 1000 - (int64_t)millis64();
+  isSet = true;
+  lastSync = millis64();
   return true;
 }

@@ -5,24 +5,6 @@
 #include "resources.h"
 #include "status.h"
 
-void ESPServer::initAP() {
-  // No saved credentials or station mode, since we only host a network
-  WiFi.persistent(false);
-  WiFi.mode(WIFI_AP);
-
-  // Last 3 bytes of the MAC address differentiate multiple devices
-  String mac = WiFi.macAddress();
-  mac.replace(":", "");
-  String ssid = BOARD_NAME "_AP_" + mac.substring(6);
-  const char* password = "defgecd7";
-
-  Serial.print("Starting soft-AP... ");
-  Serial.println(WiFi.softAP(ssid.c_str(), password) ? ssid : "failed!");
-
-  Serial.print("Soft-AP IP address: ");
-  Serial.println(WiFi.softAPIP());
-}
-
 void ESPServer::initWebServer() {
   server.on("/", HTTP_GET, [](AsyncWebServerRequest* req) {
     req->send(200, "text/html", (const uint8_t*)indexHtml,
@@ -156,7 +138,7 @@ void ESPServer::initServer() {
   intervalometer.ir.begin();
   storage.begin();
   restoreState();
-  initAP();
+  network.begin();
   initWebServer();
   initWebSocketServer();
 }
@@ -223,6 +205,17 @@ void ESPServer::sendLibrary() {
   webSocket.textAll(text);
 }
 
+// Sends the state of the Wi-Fi connection to everyone
+void ESPServer::sendNetwork() {
+  JsonDocument doc;
+  doc["type"] = "wifi";
+  network.describe(doc);
+  String text;
+  serializeJson(doc, text);
+  Serial.println(text);
+  webSocket.textAll(text);
+}
+
 // Sends a saved sequence to only the client that asked for it, since it replaces
 // what they're editing
 void ESPServer::sendSequence(const String& id, uint32_t clientId) {
@@ -262,7 +255,8 @@ void ESPServer::processMessage(const String& text, uint32_t clientId) {
   String command = msg["command"];
 
   if (command == "setTime") {
-    bool success = setEspTime(msg);
+    // Time from the internet is more accurate than the device with the page
+    bool success = clientId != 0 && clockIsSynced() ? true : setEspTime(msg);
     // The page does this whenever it connects, so don't replace the last status
     // message (which could be why a sequence failed)
     if (clientId == 0) {
@@ -287,6 +281,13 @@ void ESPServer::processMessage(const String& text, uint32_t clientId) {
   } else if (command == "deleteSequence") {
     storage.deleteSequence(msg["id"]);
     sendLibrary();
+  } else if (command == "scanWifi") {
+    network.scan(intervalometer.isRunning);
+  } else if (command == "joinWifi") {
+    network.join(msg["ssid"] | "", msg["password"] | "",
+                 intervalometer.isRunning);
+  } else if (command == "forgetWifi") {
+    network.forget();
   } else if (command == "stop") {
     intervalometer.stopAfterLast();
   } else if (command == "triggerShutter") {
@@ -314,6 +315,7 @@ void ESPServer::loop() {
     if (request.type == Request::Status) {
       sendStatus();
       sendLibrary();
+      sendNetwork();
     } else {
       processMessage(request.text, request.clientId);
     }
@@ -324,6 +326,10 @@ void ESPServer::loop() {
     lastCleanup = millis();
     webSocket.cleanupClients();
   }
+
+  network.loop(intervalometer.isRunning);
+  if (updateClock())
+    sendStatus();
 
   intervalometer.loop();
 }

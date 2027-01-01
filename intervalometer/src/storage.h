@@ -26,6 +26,7 @@ class Storage {
   // These return false and leave the document empty/file unchanged on failure
   bool read(const String& path, JsonDocument& doc);
   bool write(const String& path, const JsonDocument& doc);
+  void remove(const String& path);
 
   // These set the status code and message
   bool loadSequence(const String& id, JsonDocument& doc);

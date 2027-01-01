@@ -2,7 +2,13 @@ import { writable } from "svelte/store";
 import type { Action } from "./lib/actions";
 
 export const isConnected = writable(false);
-export const espIP = writable("192.168.4.1");
+// The page can be opened from the ESP at different addresses, or from a computer
+// during development
+export const espIP = writable(
+  ["localhost", "127.0.0.1", ""].includes(location.hostname)
+    ? "192.168.4.1"
+    : location.hostname
+);
 export const state = writable({
   statusCode: 0,
   statusMsg: "Page loaded.",
@@ -30,6 +36,17 @@ export const state = writable({
 export const isLoading = writable(false);
 // Sequences saved on the ESP
 export const library = writable<{ id: string; name: string }[]>([]);
+// Wi-Fi network that the ESP joined, if any
+export const wifi = writable({
+  state: "off" as "off" | "connecting" | "connected" | "failed",
+  error: "",
+  ssid: "",
+  isSaved: false,
+  isScanning: false,
+  networks: [] as { ssid: string; rssi: number }[] | null,
+  ip: undefined as string | undefined,
+  hostname: undefined as string | undefined,
+});
 // Saved sequence that is currently being edited, if any
 export const currentSequence = writable<{ id?: string; name: string }>({
   name: "",

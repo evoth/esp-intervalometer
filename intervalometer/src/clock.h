@@ -12,4 +12,13 @@ extern bool clockIsSet();
 // Returns false if the time isn't valid
 extern bool setEspTime(JsonDocument doc);
 
+// Whether the time recently came from the internet
+extern bool clockIsSynced();
+
+// Starts getting the time from the internet regularly
+extern void startClockSync();
+
+// Applies the time from the internet. Returns true if it was updated.
+extern bool updateClock();
+
 #endif

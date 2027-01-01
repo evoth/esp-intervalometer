@@ -76,6 +76,11 @@ bool Storage::write(const String& path, const JsonDocument& doc) {
   return true;
 }
 
+void Storage::remove(const String& path) {
+  if (mounted && LittleFS.exists(path))
+    LittleFS.remove(path);
+}
+
 void Storage::listSequences() {
   sequences.clear();
 
