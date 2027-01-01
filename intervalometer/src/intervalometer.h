@@ -34,31 +34,49 @@ class Intervalometer {
   Intervalometer(std::function<void()> sendStatus)
       : ir(IR_LED_PIN), loops(), sendStatus(sendStatus) {
     deserializeJson(
-        actions,
-        "[{\"action\":\"Trigger "
-        "shutter\",\"fields\":{},\"time\":0,\"timeMode\":\"from start\"}]");
-    deserializeJson(sequence, "[]");
+        program,
+        "{\"actions\":[{\"action\":\"Trigger "
+        "shutter\",\"fields\":{},\"time\":0,\"timeMode\":\"from start\"}],"
+        "\"sequence\":[]}");
   }
 
   CCAPI camera;
   IR ir;
   bool isRunning = false;
   bool isStopping = false;
-  JsonDocument actions;
-  JsonDocument sequence;
+  // Actions as shown in the web interface
+  JsonVariantConst actions() const { return program["actions"]; }
+  // Actions to execute
+  JsonVariantConst sequence() const { return program["sequence"]; }
   int actionIndex = 0;
   std::vector<Loop> loops;
 
-  unsigned long timeUntilNext();
-  void start(JsonDocument doc);
+  int64_t timeUntilNext();
+  // Takes "actions" and "sequence" from the document without starting. The
+  // document is moved, since copying could run out of memory on the ESP8266.
+  void load(JsonDocument& doc);
+  void start(JsonDocument& doc);
+  // Continues waiting for a sequence that's loaded and starts at a certain time.
+  // Won't run if that time already passed.
+  void resume();
+  bool startsAtTime();
+  // Whether it's started, but still waiting for the time of the first action
+  bool isWaitingToStart();
+  // Whether using the network could interrupt something
+  bool isBusy();
   void stop();
   void stopAfterLast();
   void loop();
 
  private:
+  JsonDocument program;
   unsigned long nextTime = 0;
+  // Milliseconds since epoch, which is used instead of nextTime if it isn't 0
+  int64_t nextEpochTime = 0;
+  bool isResumed = false;
   std::function<void()> sendStatus;
 
+  void begin();
   void action();
 };
 

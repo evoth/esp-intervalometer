@@ -93,15 +93,12 @@ void IR::trigger(IRMode mode) {
   bool delayed = mode == IRMode::Delayed;
 
   if (!ready || !send(delayed ? DELAYED_GAP_MICROS : IMMEDIATE_GAP_MICROS)) {
-    statusCode = 500;
-    snprintf(statusMsg, sizeof(statusMsg), "Could not send IR signal on pin %d.",
-             ledPin);
+    setStatus(500, "Could not send IR signal on pin %d.", ledPin);
     return;
   }
 
-  statusCode = 200;
-  snprintf(statusMsg, sizeof(statusMsg), "Successfully sent %s IR trigger.",
-           delayed ? "delayed" : "immediate");
+  setStatus(200, "Successfully sent %s IR trigger.",
+            delayed ? "delayed" : "immediate");
 }
 
 IRMode parseIRMode(const char* mode) {

@@ -14,7 +14,13 @@ type NumericalField = {
   units?: string;
 };
 
-type ActionField = EnumField | NumericalField;
+// Value is in seconds
+type DurationField = {
+  key: string;
+  type: "duration";
+};
+
+type ActionField = EnumField | NumericalField | DurationField;
 
 type ActionDef = {
   actionType: "CCAPI" | "IR_TRIGGER" | "SERIAL" | "CONTROL";
@@ -35,8 +41,9 @@ type ActionDef = {
 export type Action = {
   action: string;
   fields: Record<string, string>;
+  // Seconds, or seconds since epoch for "at date/time"
   time: number;
-  timeMode: "from start" | "after previous";
+  timeMode: "from start" | "after previous" | "at date/time";
 };
 
 // export type AnyAction = {
@@ -316,10 +323,7 @@ export const ACTIONS_DEF: Record<string, ActionDef> = {
     fields: {
       Duration: {
         key: "duration",
-        type: "numerical",
-        min: 0,
-        placeholder: "Duration in seconds",
-        units: "seconds",
+        type: "duration",
       },
       Repetitions: {
         key: "repetitions",
@@ -363,3 +367,38 @@ export const ACTIONS_DEF: Record<string, ActionDef> = {
     },
   },
 };
+
+// Removes anything that the editor can't display from actions that came from a
+// file or the ESP, such as types of actions that don't exist in this version
+export function cleanActions(actions: unknown): Action[] {
+  if (!Array.isArray(actions)) return [];
+  return actions
+    .filter((action) => Object.hasOwn(ACTIONS_DEF, action?.action))
+    .map((action) => ({
+      ...action,
+      fields: Object.fromEntries(
+        Object.entries(action.fields ?? {}).filter(([name]) =>
+          Object.hasOwn(ACTIONS_DEF[action.action].fields, name)
+        )
+      ),
+    }));
+}
+
+// Converts actions from the editor to the format that the ESP executes
+export function compileSequence(actions: Action[]) {
+  return actions.map((action) => {
+    const actionDef = ACTIONS_DEF[action.action];
+    const body = JSON.parse(JSON.stringify(actionDef.body));
+    for (const fieldName in action.fields) {
+      body[actionDef.fields[fieldName].key] = action.fields[fieldName];
+    }
+    return {
+      actionName: action.action,
+      actionType: actionDef.actionType,
+      time: action.time,
+      timeMode: action.timeMode,
+      body,
+      ...actionDef.staticFields,
+    };
+  });
+}

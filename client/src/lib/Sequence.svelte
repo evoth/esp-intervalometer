@@ -2,7 +2,7 @@
   import { actions } from "../stores";
   import SelectDropdown from "../util/SelectDropdown.svelte";
   import Action from "./Action.svelte";
-  import { ACTIONS_DEF, type Action as ActionType } from "./actions";
+  import { ACTIONS_DEF, cleanActions, type Action as ActionType } from "./actions";
   import Section from "./Section.svelte";
 
   let newActionType = "Trigger shutter";
@@ -35,7 +35,7 @@
     const reader = new FileReader();
     reader.onload = () => {
       const parsed = JSON.parse(reader.result as string);
-      $actions = parsed;
+      $actions = cleanActions(parsed);
     };
     reader.readAsText(file);
     input.value = "";

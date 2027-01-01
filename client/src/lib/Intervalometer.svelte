@@ -1,42 +1,48 @@
 <script lang="ts">
-  import { actions, isLoading, socket, state } from "../stores.js";
-  import { ACTIONS_DEF } from "./actions.js";
+  import { actions, isLoading, send, state } from "../stores.js";
+  import { onDestroy } from "svelte";
+  import { formatDuration, formatTime } from "../util/time.js";
+  import { compileSequence } from "./actions.js";
   import Section from "./Section.svelte";
+  import { summarize } from "./summary.js";
   let isUpdating: boolean | undefined;
 
   isLoading.subscribe((value) => (isUpdating = value && isUpdating));
 
-  const start = () => {
-    const sequence = [];
-    for (const action of $actions) {
-      const actionDef = ACTIONS_DEF[action.action];
-      const body = JSON.parse(JSON.stringify(actionDef.body));
-      for (const fieldName in action.fields) {
-        body[actionDef.fields[fieldName].key] = action.fields[fieldName];
-      }
-      sequence.push({
-        actionName: action.action,
-        actionType: actionDef.actionType,
-        time: action.time,
-        timeMode: action.timeMode,
-        body,
-        ...actionDef.staticFields,
-      });
-    }
+  let now = Date.now();
+  const interval = setInterval(() => (now = Date.now()), 1000);
+  onDestroy(() => clearInterval(interval));
 
-    $socket.send(
-      JSON.stringify({
-        command: "start",
-        sequence,
-        actions: $actions,
-      })
+  // Describes the running sequence, or otherwise the one being edited
+  $: shownActions = $state.isRunning ? $state.actions : $actions;
+  $: startTime = ($state.isRunning && $state.loops[0]?.startTime) || now;
+  $: summary = summarize(shownActions, startTime / 1000);
+  $: endTime = new Date((summary.start + summary.duration) * 1000);
+  $: startsLater = summary.start * 1000 > now;
+  $: hasPassed =
+    !$state.isRunning &&
+    shownActions.some(
+      ({ time, timeMode }) => timeMode === "at date/time" && time * 1000 < now
     );
-    isUpdating = $isLoading = true;
+
+  const plural = (count: number, noun: string) =>
+    `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
+  $: counts = [
+    summary.shots && plural(summary.shots, "shot"),
+    summary.irTriggers && plural(summary.irTriggers, "IR trigger"),
+  ].filter(Boolean);
+
+  const start = () => {
+    send("start", {
+      sequence: compileSequence($actions),
+      actions: $actions,
+    });
+    isUpdating = true;
   };
 
   const stop = () => {
-    $socket.send(JSON.stringify({ command: "stop" }));
-    isUpdating = $isLoading = true;
+    send("stop");
+    isUpdating = true;
   };
 </script>
 
@@ -55,9 +61,38 @@
     <p>Loading...</p>
   {:else if $state.isStopping}
     <p>Intervalometer stopping after last action...</p>
+  {:else if $state.isWaitingToStart}
+    <p>Waiting for the start time...</p>
   {:else if $state.isRunning}
     <p>Intervalometer running...</p>
   {:else}
     <p>Intervalometer stopped.</p>
+  {/if}
+
+  {#if hasPassed}
+    <p class="warning">
+      The sequence has a date/time that already passed, so that action won't wait.
+    </p>
+  {/if}
+  {#if startsLater}
+    <p>
+      {$state.isRunning ? "Starts" : "Would start"} at {formatTime(
+        new Date(summary.start * 1000),
+        true
+      )} (in {formatDuration(Math.round(summary.start - now / 1000))})
+    </p>
+  {/if}
+  {#if summary.duration === Infinity}
+    <p>Repeats until stopped.</p>
+  {:else}
+    <p>
+      Total time: {formatDuration(summary.duration)}{#if counts.length}
+        &nbsp;({counts.join(", ")}){/if}
+    </p>
+    <p>
+      {$state.isRunning ? "Finishes" : "Would finish"} around {formatTime(
+        endTime
+      )}
+    </p>
   {/if}
 </Section>

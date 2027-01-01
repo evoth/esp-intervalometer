@@ -14,7 +14,10 @@ An ESP32/ESP8266-based web app and server that runs sequences of camera actions,
 - [Usage](#usage)
   - [Connect phone or computer](#connect-phone-or-computer)
   - [Connect camera](#connect-camera)
+  - [Join a Wi-Fi network](#join-a-wi-fi-network)
   - [Creating a sequence](#creating-a-sequence)
+  - [Saving sequences](#saving-sequences)
+  - [Starting at a certain time](#starting-at-a-certain-time)
   - [Example sequences](#example-sequences)
   - [Running a sequence](#running-a-sequence)
   - [Manual shutter control](#manual-shutter-control)
@@ -29,7 +32,12 @@ An ESP32/ESP8266-based web app and server that runs sequences of camera actions,
 - Nested loops, limited by duration and/or number of repetitions
 - Bulb exposures of any length
 - Infrared trigger for Canon cameras that support the RC-1 remote, including those without Wi-Fi
-- Import and export of sequences as JSON files
+- Actions at a certain date and time, and schedules that repeat on certain days of the week
+- Saved sequences that are stored on the board, as well as import and export as JSON files
+- Summary of how long a sequence will take, how many shots it has, and when it will finish
+- Can join your Wi-Fi network alongside its own, with an address like `http://esp-intervalometer.local`
+- Sets the board's clock automatically, from the page or from the internet
+- Remembers the last used sequence and camera IP address across restarts
 - Serial interface for controlling the intervalometer, or for having it control other devices
 - Realtime status updates across multiple devices using WebSockets
 - Simple design for easy operation on mobile devices, made with Svelte
@@ -41,6 +49,8 @@ An ESP32/ESP8266-based web app and server that runs sequences of camera actions,
 [<img src="screenshots/screenshot_1.png" alt="Screenshot showing options to connect ESP and camera" width="200">](/screenshots/screenshot_1.png)
 [<img src="screenshots/screenshot_2.png" alt="Screenshot showing sequence editor" width="200">](/screenshots/screenshot_2.png)
 [<img src="screenshots/screenshot_3.png" alt="Screenshot showing sequence in progress" width="200">](/screenshots/screenshot_3.png)
+[<img src="screenshots/screenshot_5.png" alt="Screenshot showing sequence summary and saved sequences" width="200">](/screenshots/screenshot_5.png)
+[<img src="screenshots/screenshot_6.png" alt="Screenshot showing repeating schedules and Wi-Fi settings" width="200">](/screenshots/screenshot_6.png)
 [<img src="screenshots/screenshot_4.png" alt="Screenshot showing example of error message" width="200">](/screenshots/screenshot_4.png)
 
 ## Installation
@@ -104,12 +114,12 @@ While powered, the ESP creates a Wi-Fi network with these defaults:
 - Password: `defgecd7`
 - IP address of the board: `192.168.4.1`
 
-The SSID and password can be changed in `intervalometer/src/espServer.cpp`.
+The SSID and password can be changed in `intervalometer/src/network.cpp`.
 
 ### Connect phone or computer
 
 1. Connect to the ESP's Wi-Fi network. Your device may warn you that there's no internet connection and ask if it should stay connected; if so just affirm the connection.
-2. In the address bar of a browser, type `http://192.168.4.1`. You should see the ESP Intervalometer interface, which connects to the ESP automatically.
+2. In the address bar of a browser, type `http://192.168.4.1`. You should see the ESP Intervalometer interface, which connects to the ESP automatically. This also sets the board's clock, which is lost whenever it loses power.
 
 ### Connect camera
 
@@ -128,6 +138,22 @@ _Note: These instructions are written for the Canon EOS M200, but other camera m
 7. The camera should briefly show a screen that says `Settings complete`, then give the option to disconnect, which means the connection has been saved.
 8. In the future, you can connect to the network by selecting `Connect` in the main `Camera Control API` screen and selecting the network name.
 
+### Join a Wi-Fi network
+
+The ESP can also join an existing 2.4 GHz network, so that you can open the page without switching networks. Its own network stays available.
+
+1. In the `Wi-Fi network` section, press `Search for networks` and choose yours (or type its name).
+2. Enter the password and press `Join network`. The page may disconnect for a few seconds, since the ESP might have to switch channels.
+3. From that network, open `http://esp-intervalometer.local` or the IP address that's shown. If another board already uses that name, part of its MAC address is added.
+
+Some things to note:
+
+- There is no login, so anyone on that network can open the page and control the camera.
+- The password is stored unencrypted on the board. Use `Forget` to remove it.
+- While connected to the internet, the ESP gets the time from `pool.ntp.org` or `time.nist.gov`.
+- If the network isn't available, the ESP only looks for it for 20 seconds, then every 5 minutes while no sequence is running. This is because searching interrupts its own network, which the camera may be using.
+- Networks that use 192.168.4.x addresses won't work, since the ESP's own network uses those.
+
 ### Creating a sequence
 
 A sequence is a list of actions that run in order. Use the `Sequence` section to add, remove, and reorder them.
@@ -141,14 +167,35 @@ A sequence is a list of actions that run in order. Use the `Sequence` section to
 | `Loop`, `End loop`                                                                               | Repeats the actions in between                                                                 |
 | `Dark frame cover`, `Device power`                                                               | Sends a message to another device (see [Serial interface](#serial-interface))                  |
 
-Each action has a time in seconds, which is measured in one of two ways:
+Each action has a time, which is measured in one of these ways:
 
 - `from start`: Since the start of the current loop cycle, or of the whole sequence if it isn't in a loop
 - `after previous`: Since the previous action
+- `at date/time`: At a specific date and time (see [Starting at a certain time](#starting-at-a-certain-time))
 
-A loop stops once it reaches its duration (in seconds) or number of repetitions, whichever comes first. A value of 0 means no limit, so a loop with both set to 0 repeats until you stop it. The duration is only checked at the end of each cycle, so the last cycle is never cut short. Loops can be placed inside of other loops.
+Times and durations are entered in seconds. Press the arrows next to the field to use days, hours, and minutes instead.
 
-The ESP remembers the last sequence that was started, but only until it loses power. To keep a sequence, use `Export JSON` to save it as a file and `Import JSON` to load it later.
+A loop stops once it reaches its duration or number of repetitions, whichever comes first. A value of 0 means no limit, so a loop with both set to 0 repeats until you stop it. The duration is only checked at the end of each cycle, so the last cycle is never cut short. Loops can be placed inside of other loops.
+
+### Saving sequences
+
+Use the `Saved sequences` section to save the current sequence on the ESP under a name, or to load and delete saved ones. They're kept in the board's flash, so there's no need for an SD card, and they stay there when restarting the board or uploading new firmware. Avoid saving while a sequence is running, since it can delay an action by up to about a second. The ESP8266 has less memory, so keep sequences to around 40 actions or fewer (loops help with this).
+
+The last sequence that was started is also remembered, and will be shown after the board restarts. It won't start again by itself, unless it was still waiting for its start time.
+
+To back up a sequence or move it to another board, use `Export JSON` and `Import JSON` in the `Sequence` section.
+
+### Starting at a certain time
+
+To wait for a date and time, set the `Offset` of an action to `at date/time`. If it's the first action, the whole sequence starts then, so any `from start` times count from that moment. Actions whose date and time already passed run right away.
+
+To repeat a saved sequence, such as every night, use the `Schedules` section to choose the sequence, time, and days of the week. The time is in the time zone of the device that last opened the page, including changes for daylight saving time.
+
+Some things to note:
+
+- The ESP needs to know the time, which it forgets when it loses power. Open the page to set it, or [join a Wi-Fi network](#join-a-wi-fi-network) with internet access to set it automatically.
+- If power is lost while waiting for a start time, the ESP continues waiting once it knows the time again. If the start time passed while it was off, the sequence won't run.
+- Schedules that are missed are not run late. They're also skipped if another sequence is running, including one that's waiting for its start time.
 
 ### Example sequences
 
@@ -179,9 +226,9 @@ Leave enough time between photos for the camera to save each one. For bulb expos
 2. Get the camera ready:
    - Wi-Fi: Connect the camera to the network, then use the `Connect camera` section of the interface.
    - Infrared: Put the camera in remote control mode, with the LED aimed at the IR receiver on the front of the camera.
-3. Press `Start` in the `Intervalometer` section. The sequence runs on the ESP, so you can close the page or disconnect.
+3. Check the total time and number of shots in the `Intervalometer` section, then press `Start`. The sequence runs on the ESP, so you can close the page or disconnect.
 4. Check on the progress in the `Status` section at the top, including the next action and the current cycle of each loop.
-5. Press `Stop` to stop at the end of the current loop cycle. To stop right away, press `Stop immediately` afterwards. If this happens during a bulb exposure, you will need to close the shutter yourself using the `Shutter` section.
+5. Press `Stop` to stop at the end of the current loop cycle. To stop right away, press `Stop immediately` afterwards. If this happens during a bulb exposure that was started over Wi-Fi, the shutter will be released. For infrared, you will need to close it yourself using the `Shutter` section, since the ESP can't tell whether it's open.
 
 ### Manual shutter control
 
@@ -193,16 +240,25 @@ The ESP can also be used over USB serial at 115200 baud. Messages are JSON objec
 
 It accepts the same commands as the web interface:
 
-| Command                                                     | Description                                                     |
-| ----------------------------------------------------------- | --------------------------------------------------------------- |
-| `{"command": "connect", "cameraIP": "192.168.4.7"}`         | Connect to the camera                                           |
-| `{"command": "triggerShutter"}`                             | Take a photo over Wi-Fi                                         |
-| `{"command": "pressShutter"}`                               | Press the shutter over Wi-Fi                                    |
-| `{"command": "releaseShutter"}`                             | Release the shutter over Wi-Fi                                  |
-| `{"command": "triggerIR", "mode": "immediate"}`             | Trigger by infrared (`mode` can also be `delayed`)              |
-| `{"command": "start", "sequence": [...], "actions": [...]}` | Start a sequence (see `Intervalometer.svelte` for the format)   |
-| `{"command": "stop"}`                                       | Stop the sequence, or stop immediately if it's already stopping |
-| `{"command": "setTime", "sec": 1700000000, "ms": 0}`        | Set the clock, in time since the Unix epoch                     |
+| Command                                                                                                             | Description                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{"command": "connect", "cameraIP": "192.168.4.7"}`                                                                 | Connect to the camera                                                                                                                                                                        |
+| `{"command": "triggerShutter"}`                                                                                     | Take a photo over Wi-Fi                                                                                                                                                                      |
+| `{"command": "pressShutter"}`                                                                                       | Press the shutter over Wi-Fi                                                                                                                                                                 |
+| `{"command": "releaseShutter"}`                                                                                     | Release the shutter over Wi-Fi                                                                                                                                                               |
+| `{"command": "triggerIR", "mode": "immediate"}`                                                                     | Trigger by infrared (`mode` can also be `delayed`)                                                                                                                                           |
+| `{"command": "start", "sequence": [...], "actions": [...]}`                                                         | Start a sequence (see `Intervalometer.svelte` for the format)                                                                                                                                |
+| `{"command": "saveSequence", "id": "moon", "name": "Moon", "sequence": [...], "actions": [...]}`                    | Save a sequence. The ID can have up to 16 lowercase letters and digits.                                                                                                                      |
+| `{"command": "startSaved", "id": "moon"}`                                                                           | Start a saved sequence                                                                                                                                                                       |
+| `{"command": "loadSequence", "id": "moon"}`                                                                         | Get the actions of a saved sequence                                                                                                                                                          |
+| `{"command": "deleteSequence", "id": "moon"}`                                                                       | Delete a saved sequence                                                                                                                                                                      |
+| `{"command": "saveSchedule", "id": "nightly", "sequenceId": "moon", "minutes": 1260, "days": 127, "enabled": true}` | Start a saved sequence repeatedly. `minutes` is the local time in minutes after midnight, and `days` has a bit for each day of the week (Sunday is 1, Monday is 2, Tuesday is 4, and so on). |
+| `{"command": "deleteSchedule", "id": "nightly"}`                                                                    | Delete a schedule                                                                                                                                                                            |
+| `{"command": "stop"}`                                                                                               | Stop the sequence, or stop immediately if it's already stopping                                                                                                                              |
+| `{"command": "scanWifi"}`                                                                                           | Search for Wi-Fi networks                                                                                                                                                                    |
+| `{"command": "joinWifi", "ssid": "Home", "password": "..."}`                                                        | Join a Wi-Fi network                                                                                                                                                                         |
+| `{"command": "forgetWifi"}`                                                                                         | Leave the network and forget its password                                                                                                                                                    |
+| `{"command": "setTime", "sec": 1800000000, "ms": 0}`                                                                | Set the clock, in time since the Unix epoch. `utcOffset` (in minutes) can be added to set the time zone.                                                                                     |
 
 The ESP sends its status after each command and action. The `Dark frame cover` and `Device power` actions are also sent over serial when they run, which allows a connected computer or microcontroller to carry them out:
 
@@ -235,6 +291,7 @@ New types of actions can be added in `client/src/lib/actions.ts`.
 ## To-do
 
 - Clean up code and migrate to Svelte 5
+- Keep logs of sequences that were run (with a size limit)
 - Better error handling (count number, notify user, etc.)
 - Ability to connect multiple cameras?
 - Other features like LCD off, more status info, etc.

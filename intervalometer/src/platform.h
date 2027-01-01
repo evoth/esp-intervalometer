@@ -17,6 +17,15 @@
 #error "Only ESP8266 and ESP32 boards are supported."
 #endif
 
+// Size of the largest piece of memory that can be allocated
+inline size_t getMaxAlloc() {
+#if defined(ESP32)
+  return ESP.getMaxAllocHeap();
+#else
+  return ESP.getMaxFreeBlockSize();
+#endif
+}
+
 // Milliseconds since boot, without the 49 day rollover of millis()
 inline uint64_t millis64() {
 #if defined(ESP32)

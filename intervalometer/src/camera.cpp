@@ -8,9 +8,8 @@
 int CCAPI::request(const char* method, const char* url, const char* body) {
   // Indicates semantic error like malformed URL
   if (!http.begin(client, url)) {
-    snprintf(statusMsg, sizeof(statusMsg), "Could not connect to %s", url);
     // Same as the HTTP client's "connection failed/refused" error
-    statusCode = -1;
+    setStatus(-1, "Could not connect to %s", url);
     return statusCode;
   }
 
@@ -27,8 +26,8 @@ int CCAPI::request(const char* method, const char* url, const char* body) {
 
   // HTTP client error
   if (httpCode < 0) {
-    snprintf(statusMsg, sizeof(statusMsg), "%s when connecting to %s",
-             http.errorToString(httpCode).c_str(), url);
+    setStatus(httpCode, "%s when connecting to %s",
+              http.errorToString(httpCode).c_str(), url);
     http.end();
     connected = false;
     return statusCode;
@@ -38,10 +37,9 @@ int CCAPI::request(const char* method, const char* url, const char* body) {
   if (httpCode != HTTP_CODE_OK) {
     if (http.getSize() > 0) {
       String payload = http.getString();
-      snprintf(statusMsg, sizeof(statusMsg), "Error payload from %s: %s", url,
-               payload.c_str());
+      setStatus(httpCode, "Error payload from %s: %s", url, payload.c_str());
     } else {
-      snprintf(statusMsg, sizeof(statusMsg), "Error %d at %s", httpCode, url);
+      setStatus(httpCode, "Error %d at %s", httpCode, url);
     }
     http.end();
     return statusCode;
@@ -51,18 +49,22 @@ int CCAPI::request(const char* method, const char* url, const char* body) {
   return statusCode;
 }
 
+void CCAPI::setIP(const char* ip) {
+  snprintf(cameraIP, sizeof(cameraIP), "%s", ip);
+  snprintf(apiUrl, sizeof(apiUrl), apiUrlTemplate, cameraIP);
+}
+
 // Sends a GET request to base CCAPI URL to establish connection
 void CCAPI::connect(JsonDocument doc) {
   String cameraIPTemp = doc["cameraIP"];
-  snprintf(cameraIP, sizeof(cameraIP), "%s", cameraIPTemp.c_str());
-  snprintf(apiUrl, sizeof(apiUrl), apiUrlTemplate, cameraIP);
+  setIP(cameraIPTemp.c_str());
 
   if (request("GET", apiUrl) != HTTP_CODE_OK) {
     connected = false;
     return;
   }
 
-  snprintf(statusMsg, sizeof(statusMsg), "Successfully connected to camera.");
+  setStatus(HTTP_CODE_OK, "Successfully connected to camera.");
   connected = true;
 }
 
@@ -75,7 +77,7 @@ void CCAPI::triggerShutter() {
   if (request("POST", endpointUrl, "{\"af\": false}") != HTTP_CODE_OK)
     return;
 
-  snprintf(statusMsg, sizeof(statusMsg), "Successfully triggered shutter.");
+  setStatus(HTTP_CODE_OK, "Successfully triggered shutter.");
 }
 
 // Sends a POST request to simulate pressing and holding the shutter
@@ -88,7 +90,7 @@ void CCAPI::pressShutter() {
               "{\"action\":\"full_press\",\"af\": false}") != HTTP_CODE_OK)
     return;
 
-  snprintf(statusMsg, sizeof(statusMsg), "Successfully pressed shutter.");
+  setStatus(HTTP_CODE_OK, "Successfully pressed shutter.");
   shutterIsPressed = true;
 }
 
@@ -102,7 +104,7 @@ void CCAPI::releaseShutter() {
       HTTP_CODE_OK)
     return;
 
-  snprintf(statusMsg, sizeof(statusMsg), "Successfully released shutter.");
+  setStatus(HTTP_CODE_OK, "Successfully released shutter.");
   shutterIsPressed = false;
 }
 
@@ -110,7 +112,7 @@ void CCAPI::releaseShutter() {
 void CCAPI::executeAction(String name,
                           String method,
                           String url,
-                          JsonObject body) {
+                          JsonVariantConst body) {
   char endpointUrl[128];
   snprintf(endpointUrl, sizeof(endpointUrl), "%s%s", apiUrl, url.c_str());
 
@@ -120,8 +122,7 @@ void CCAPI::executeAction(String name,
   if (request(method.c_str(), endpointUrl, bodyString.c_str()) != HTTP_CODE_OK)
     return;
 
-  snprintf(statusMsg, sizeof(statusMsg), "Successfully executed '%s' action.",
-           name.c_str());
+  setStatus(HTTP_CODE_OK, "Successfully executed '%s' action.", name.c_str());
 
   // Keep track of manual shutter control
   if (url.endsWith("/shutterbutton/manual"))

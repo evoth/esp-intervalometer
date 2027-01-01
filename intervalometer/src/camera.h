@@ -10,12 +10,14 @@ class CCAPI {
   bool connected = false;
   bool shutterIsPressed = false;
 
+  // Sets the address to use for requests, without connecting
+  void setIP(const char* ip);
   void connect(JsonDocument doc);
   int request(const char* method, const char* url, const char* body = "");
   void triggerShutter();
   void pressShutter();
   void releaseShutter();
-  void executeAction(String name, String method, String url, JsonObject body);
+  void executeAction(String name, String method, String url, JsonVariantConst body);
 
  private:
   char apiUrl[64] = "";
