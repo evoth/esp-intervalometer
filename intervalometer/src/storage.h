@@ -27,12 +27,16 @@ class Storage {
   void begin();
 
   // These return false and leave the document empty/file unchanged on failure
-  bool read(const String& path, JsonDocument& doc);
+  // The filter chooses which parts to read, to save memory (everything if empty)
+  bool read(const String& path,
+            JsonDocument& doc,
+            const JsonDocument& filter = JsonDocument());
   bool write(const String& path, const JsonDocument& doc);
   void remove(const String& path);
 
   // These set the status code and message
-  bool loadSequence(const String& id, JsonDocument& doc);
+  // Includes either the "actions" to edit, or also the "sequence" to execute
+  bool loadSequence(const String& id, JsonDocument& doc, bool onlyActions);
   void saveSequence(const String& id, const String& name, JsonDocument& msg);
   void deleteSequence(const String& id);
 

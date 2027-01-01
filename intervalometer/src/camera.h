@@ -17,7 +17,7 @@ class CCAPI {
   void triggerShutter();
   void pressShutter();
   void releaseShutter();
-  void executeAction(String name, String method, String url, JsonObject body);
+  void executeAction(String name, String method, String url, JsonVariantConst body);
 
  private:
   char apiUrl[64] = "";

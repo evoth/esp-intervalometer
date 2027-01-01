@@ -5,6 +5,15 @@
 #include "resources.h"
 #include "status.h"
 
+// The network libraries restart the board if they run out of memory, so always
+// leave them some
+static const size_t RESERVED_MEMORY = 5 * 1024;
+
+static bool hasMemory(size_t size) {
+  return getMaxAlloc() > size + 256 &&
+         ESP.getFreeHeap() > size + RESERVED_MEMORY;
+}
+
 void ESPServer::initWebServer() {
   server.on("/", HTTP_GET, [](AsyncWebServerRequest* req) {
     req->send(200, "text/html", (const uint8_t*)indexHtml,
@@ -56,7 +65,6 @@ void ESPServer::sendStatus() {
   status["isStopping"] = intervalometer.isStopping;
   status["timeUntilNext"] = intervalometer.timeUntilNext();
   status["shutterIsPressed"] = intervalometer.camera.shutterIsPressed;
-  status["actions"] = intervalometer.actions;
   status["actionIndex"] = intervalometer.actionIndex;
   JsonArray loopsArray = status["loops"].to<JsonArray>();
   for (const Loop& loop : intervalometer.loops) {
@@ -68,10 +76,45 @@ void ESPServer::sendStatus() {
     obj["repetitions"] = loop.repetitions;
     obj["completedReps"] = loop.completedReps;
   }
-  String statusText;
-  serializeJson(status, statusText);
-  Serial.println(statusText);
-  webSocket.textAll(statusText);
+  isStatusPending = !send(status);
+  lastStatusTime = millis();
+}
+
+bool ESPServer::send(const JsonDocument& doc, uint32_t clientId) {
+  // Add the actions to the status separately, since copying them into the
+  // document would take a lot of memory
+  static const char PREFIX[] = "{\"actions\":";
+  const size_t prefixLength = sizeof(PREFIX) - 1;
+  bool addActions = doc["statusMsg"].is<const char*>();
+  size_t start =
+      addActions ? prefixLength + measureJson(intervalometer.actions()) : 0;
+  size_t length = start + measureJson(doc);
+
+  if (!hasMemory(length)) {
+    Serial.println("Not enough memory to send message.");
+    return false;
+  }
+  auto buffer = std::make_shared<std::vector<uint8_t>>(length);
+  char* text = (char*)buffer->data();
+  serializeJson(doc, text + start, length - start);
+  if (addActions) {
+    memcpy(text, PREFIX, prefixLength);
+    char replaced = text[start];
+    serializeJson(intervalometer.actions(), text + prefixLength,
+                  start - prefixLength);
+    // Joins the two objects
+    text[start] = replaced == '{' ? ',' : replaced;
+  }
+
+  if (clientId != 0) {
+    webSocket.text(clientId, buffer);
+    return true;
+  }
+  Serial.write(buffer->data(), length);
+  Serial.println();
+  if (webSocket.count() > 0)
+    webSocket.textAll(buffer);
+  return true;
 }
 
 void ESPServer::initWebSocketServer() {
@@ -101,13 +144,23 @@ void ESPServer::onWebSocketEvent(AsyncWebSocketClient* client,
       AwsFrameInfo* info = (AwsFrameInfo*)arg;
       if (info->message_opcode != WS_TEXT)
         break;
-      String& partialMsg = partialMsgs[client->id()];
+      PartialMessage& partial = partialMsgs[client->id()];
       // Not checking info->num since it's also 0 for the last frame of a message
       if (info->opcode != WS_CONTINUATION && info->index == 0)
-        partialMsg = "";
-      partialMsg.concat((const char*)data, len);
+        partial = PartialMessage();
+      // Reserve memory for the whole frame, since growing it with each piece can
+      // temporarily take twice as much
+      if (info->index == 0 && !partial.isTooLong) {
+        size_t length = partial.text.length() + info->len;
+        partial.isTooLong = !hasMemory(length) || !partial.text.reserve(length);
+      }
+      if (!partial.isTooLong)
+        partial.isTooLong = !partial.text.concat((const char*)data, len);
+      if (partial.isTooLong)
+        partial.text = String();
       if (info->final && info->index + len == info->len) {
-        pushRequest({Request::Message, partialMsg, client->id()});
+        pushRequest({partial.isTooLong ? Request::TooLong : Request::Message,
+                     std::move(partial.text), client->id()});
         partialMsgs.erase(client->id());
       }
     } break;
@@ -164,8 +217,7 @@ void ESPServer::restoreState() {
       intervalometer.camera.setIP(cameraIP);
   }
   if (storage.read(LAST_SEQUENCE_PATH, doc)) {
-    intervalometer.actions = doc["actions"];
-    intervalometer.sequence = doc["sequence"];
+    intervalometer.load(doc);
   }
   isArmed = storage.read(ARMED_PATH, doc);
   if (storage.read(TIMEZONE_PATH, doc))
@@ -187,15 +239,13 @@ void ESPServer::connectCamera(JsonDocument& msg) {
 
 void ESPServer::startSequence(JsonDocument& msg) {
   // Save before starting so that it doesn't affect the timing
-  bool changed = intervalometer.sequence.as<JsonVariantConst>() !=
+  bool changed = intervalometer.sequence() !=
                      msg["sequence"].as<JsonVariantConst>() ||
-                 intervalometer.actions.as<JsonVariantConst>() !=
+                 intervalometer.actions() !=
                      msg["actions"].as<JsonVariantConst>();
   if (changed && msg["sequence"].size() > 0) {
-    JsonDocument last;
-    last["actions"] = msg["actions"];
-    last["sequence"] = msg["sequence"];
-    storage.write(LAST_SEQUENCE_PATH, last);
+    // Includes some other values, but making a copy could run out of memory
+    storage.write(LAST_SEQUENCE_PATH, msg);
   }
   setArmed(msg["sequence"][0]["timeMode"] == "at date/time");
   intervalometer.start(msg);
@@ -242,7 +292,7 @@ void ESPServer::runSchedules() {
     JsonDocument saved;
     if (intervalometer.isRunning) {
       schedule.lastResult = "skipped";
-    } else if (storage.loadSequence(schedule.sequenceId, saved)) {
+    } else if (storage.loadSequence(schedule.sequenceId, saved, false)) {
       schedule.lastResult = "started";
       startSequence(saved);
     } else {
@@ -264,10 +314,7 @@ void ESPServer::sendLibrary() {
     obj["id"] = sequence.id;
     obj["name"] = sequence.name;
   }
-  String text;
-  serializeJson(doc, text);
-  Serial.println(text);
-  webSocket.textAll(text);
+  send(doc);
 }
 
 // Sends the schedules to everyone
@@ -275,10 +322,7 @@ void ESPServer::sendSchedules() {
   JsonDocument doc;
   doc["type"] = "schedules";
   scheduler.describe(doc);
-  String text;
-  serializeJson(doc, text);
-  Serial.println(text);
-  webSocket.textAll(text);
+  send(doc);
 }
 
 // Sends the state of the Wi-Fi connection to everyone
@@ -286,47 +330,50 @@ void ESPServer::sendNetwork() {
   JsonDocument doc;
   doc["type"] = "wifi";
   network.describe(doc);
-  String text;
-  serializeJson(doc, text);
-  Serial.println(text);
-  webSocket.textAll(text);
+  send(doc);
 }
 
 // Sends a saved sequence to only the client that asked for it, since it replaces
 // what they're editing
 void ESPServer::sendSequence(const String& id, uint32_t clientId) {
   JsonDocument doc;
-  if (!storage.loadSequence(id, doc))
+  if (!storage.loadSequence(id, doc, true))
     return;
   doc["type"] = "sequence";
   doc["id"] = id;
-  // Only needed for starting it
-  doc.remove("sequence");
-  String text;
-  serializeJson(doc, text);
-  if (clientId == 0)
-    Serial.println(text);
-  else
-    webSocket.text(clientId, text);
+  send(doc, clientId);
+}
+
+// Returns false if the message isn't valid or doesn't fit in memory
+bool ESPServer::parseMessage(String& text, JsonDocument& msg) {
+  DeserializationError error = deserializeJson(msg, text);
+  size_t length = text.length();
+  // Free up memory for executing the command
+  text = String();
+
+  // There also has to be enough to send the status, which includes the actions
+  bool isTooLong = error == DeserializationError::NoMemory ||
+                   error == DeserializationError::IncompleteInput ||
+                   (!error && !hasMemory(length / 2));
+  if (isTooLong) {
+    msg.clear();
+    reportTooLong();
+  }
+  return !error && !isTooLong;
+}
+
+void ESPServer::reportTooLong() {
+  statusCode = 507;
+  snprintf(statusMsg, sizeof(statusMsg),
+           "Message was incomplete or too long. Try using fewer actions.");
+  sendStatus();
 }
 
 // Execute command from a WebSocket or serial message
-void ESPServer::processMessage(const String& text, uint32_t clientId) {
+void ESPServer::processMessage(String text, uint32_t clientId) {
   JsonDocument msg;
-  DeserializationError error = deserializeJson(msg, text);
-  if (error) {
-    // Long sequences can run out of memory, especially on the ESP8266
-    if (error == DeserializationError::NoMemory ||
-        error == DeserializationError::IncompleteInput) {
-      statusCode = 507;
-      snprintf(statusMsg, sizeof(statusMsg),
-               "Message was incomplete or too long. Try using fewer actions.");
-      // Free up memory for the status
-      msg.clear();
-      sendStatus();
-    }
+  if (!parseMessage(text, msg))
     return;
-  }
 
   String command = msg["command"];
 
@@ -338,7 +385,7 @@ void ESPServer::processMessage(const String& text, uint32_t clientId) {
     startSequence(msg);
   } else if (command == "startSaved") {
     JsonDocument saved;
-    if (storage.loadSequence(msg["id"], saved))
+    if (storage.loadSequence(msg["id"], saved, false))
       startSequence(saved);
   } else if (command == "loadSequence") {
     sendSequence(msg["id"], clientId);
@@ -393,10 +440,16 @@ void ESPServer::loop() {
       sendLibrary();
       sendNetwork();
       sendSchedules();
+    } else if (request.type == Request::TooLong) {
+      reportTooLong();
     } else {
-      processMessage(request.text, request.clientId);
+      processMessage(std::move(request.text), request.clientId);
     }
   }
+
+  // Memory is freed once previous messages have been received
+  if (isStatusPending && millis() - lastStatusTime >= 200)
+    sendStatus();
 
   // Frees clients that disconnected or exceed the limit
   if (millis() - lastCleanup >= 1000) {

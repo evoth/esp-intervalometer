@@ -114,7 +114,7 @@ void CCAPI::releaseShutter() {
 void CCAPI::executeAction(String name,
                           String method,
                           String url,
-                          JsonObject body) {
+                          JsonVariantConst body) {
   char endpointUrl[128];
   snprintf(endpointUrl, sizeof(endpointUrl), "%s%s", apiUrl, url.c_str());
 

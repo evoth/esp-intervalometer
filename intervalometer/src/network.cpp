@@ -134,6 +134,7 @@ void Network::finishConnecting() {
   }
 
   state = Connected;
+  networks.clear();
   error = "";
   if (!isSaved) {
     statusCode = 200;

@@ -19,7 +19,7 @@ int64_t Intervalometer::timeUntilNext() {
 static const char* AT_TIME = "at date/time";
 
 bool Intervalometer::startsAtTime() {
-  return sequence[0]["timeMode"] == AT_TIME;
+  return sequence()[0]["timeMode"] == AT_TIME;
 }
 
 bool Intervalometer::isWaitingToStart() {
@@ -35,19 +35,19 @@ bool Intervalometer::isBusy() {
 void Intervalometer::action() {
   bool endLoop = false;
 
-  if (actionIndex >= 0 && actionIndex < sequence.size()) {
-    String actionType = sequence[actionIndex]["actionType"];
-    String actionName = sequence[actionIndex]["actionName"];
+  if (actionIndex >= 0 && actionIndex < sequence().size()) {
+    String actionType = sequence()[actionIndex]["actionType"];
+    String actionName = sequence()[actionIndex]["actionName"];
     if (actionType == "CCAPI") {
-      camera.executeAction(sequence[actionIndex]["actionName"],
-                           sequence[actionIndex]["httpMethod"],
-                           sequence[actionIndex]["endpointUrl"],
-                           sequence[actionIndex]["body"]);
+      camera.executeAction(sequence()[actionIndex]["actionName"],
+                           sequence()[actionIndex]["httpMethod"],
+                           sequence()[actionIndex]["endpointUrl"],
+                           sequence()[actionIndex]["body"]);
     } else if (actionType == "IR_TRIGGER") {
-      ir.trigger(parseIRMode(sequence[actionIndex]["body"]["mode"]));
+      ir.trigger(parseIRMode(sequence()[actionIndex]["body"]["mode"]));
     } else if (actionType == "SERIAL") {
       String actionText;
-      serializeJson(sequence[actionIndex], actionText);
+      serializeJson(sequence()[actionIndex], actionText);
       Serial.println(actionText);
       statusCode = 200;
       snprintf(statusMsg, sizeof(statusMsg),
@@ -55,8 +55,8 @@ void Intervalometer::action() {
     } else if (actionType == "CONTROL") {
       if (actionName == "Loop") {
         loops.push_back(Loop(actionIndex + 1,
-                             sequence[actionIndex]["body"]["duration"],
-                             sequence[actionIndex]["body"]["repetitions"]));
+                             sequence()[actionIndex]["body"]["duration"],
+                             sequence()[actionIndex]["body"]["repetitions"]));
         statusCode = 200;
         snprintf(statusMsg, sizeof(statusMsg), "Started loop ID=%d",
                  actionIndex + 1);
@@ -73,7 +73,7 @@ void Intervalometer::action() {
   }
 
   // Reaching the end of the sequence ends every loop that's still open
-  while (!loops.empty() && (endLoop || actionIndex >= sequence.size())) {
+  while (!loops.empty() && (endLoop || actionIndex >= sequence().size())) {
     endLoop = false;
     Loop& currentLoop = loops.back();
     currentLoop.completedReps++;
@@ -98,15 +98,15 @@ void Intervalometer::action() {
     }
   }
 
-  if (actionIndex >= sequence.size() || loops.empty()) {
+  if (actionIndex >= sequence().size() || loops.empty()) {
     stop();
     return;
   }
 
-  String timeMode = sequence[actionIndex]["timeMode"];
+  String timeMode = sequence()[actionIndex]["timeMode"];
   // Convert before adding to millis(), since a float can't represent large
   // millisecond values exactly (timing would get worse the longer we run)
-  double timeOffsetSec = sequence[actionIndex]["time"];
+  double timeOffsetSec = sequence()[actionIndex]["time"];
   unsigned long timeOffset = timeOffsetSec > 0 ? timeOffsetSec * 1000 : 0;
   nextEpochTime = 0;
   if (timeMode == AT_TIME) {
@@ -120,10 +120,13 @@ void Intervalometer::action() {
   sendStatus();
 }
 
-void Intervalometer::start(JsonDocument doc) {
-  actions = doc["actions"];
-  sequence = doc["sequence"];
-  if (sequence.size() == 0) {
+void Intervalometer::load(JsonDocument& doc) {
+  program = std::move(doc);
+}
+
+void Intervalometer::start(JsonDocument& doc) {
+  load(doc);
+  if (sequence().size() == 0) {
     stop();
     return;
   }
@@ -133,7 +136,7 @@ void Intervalometer::start(JsonDocument doc) {
 }
 
 void Intervalometer::resume() {
-  if (sequence.size() == 0 || !startsAtTime())
+  if (sequence().size() == 0 || !startsAtTime())
     return;
   isResumed = true;
   begin();

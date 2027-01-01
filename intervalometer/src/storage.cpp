@@ -37,14 +37,19 @@ void Storage::begin() {
   listSequences();
 }
 
-bool Storage::read(const String& path, JsonDocument& doc) {
+bool Storage::read(const String& path,
+                   JsonDocument& doc,
+                   const JsonDocument& filter) {
   doc.clear();
   if (!mounted || !LittleFS.exists(path))
     return false;
   File file = LittleFS.open(path, "r");
   if (!file)
     return false;
-  DeserializationError error = deserializeJson(doc, file);
+  DeserializationError error =
+      filter.isNull()
+          ? deserializeJson(doc, file)
+          : deserializeJson(doc, file, DeserializationOption::Filter(filter));
   file.close();
   if (error)
     doc.clear();
@@ -115,8 +120,14 @@ void Storage::listSequences() {
             });
 }
 
-bool Storage::loadSequence(const String& id, JsonDocument& doc) {
-  if (!isValidId(id) || !read(sequencePath(id), doc)) {
+bool Storage::loadSequence(const String& id,
+                           JsonDocument& doc,
+                           bool onlyActions) {
+  JsonDocument filter;
+  filter["name"] = true;
+  filter["actions"] = true;
+  filter["sequence"] = !onlyActions;
+  if (!isValidId(id) || !read(sequencePath(id), doc, filter)) {
     statusCode = 404;
     snprintf(statusMsg, sizeof(statusMsg), "Could not find saved sequence.");
     return false;
@@ -139,13 +150,12 @@ void Storage::saveSequence(const String& id,
     return;
   }
 
-  JsonDocument doc;
-  doc["version"] = FORMAT_VERSION;
-  doc["name"] = name;
-  doc["actions"] = msg["actions"];
-  doc["sequence"] = msg["sequence"];
+  // Long sequences barely fit in memory on the ESP8266, so reuse the message
+  // instead of making a copy
+  msg.remove("command");
+  msg["version"] = FORMAT_VERSION;
 
-  if (!write(sequencePath(id), doc)) {
+  if (!write(sequencePath(id), msg)) {
     statusCode = 507;
     snprintf(statusMsg, sizeof(statusMsg),
              "Could not save sequence. The storage may be full.");

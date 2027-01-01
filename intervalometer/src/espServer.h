@@ -39,16 +39,23 @@ class ESPServer {
   AsyncWebServer webSocketServer;
   AsyncWebSocket webSocket;
   unsigned long lastCleanup = 0;
+  // Whether the status still has to be sent, since there wasn't enough memory
+  bool isStatusPending = false;
+  unsigned long lastStatusTime = 0;
   // Whether to keep waiting for the start time of the sequence after a restart
   bool isArmed = false;
 
   // Partially received messages by client ID (only used in WebSocket events)
-  std::map<uint32_t, String> partialMsgs;
+  struct PartialMessage {
+    String text;
+    bool isTooLong = false;
+  };
+  std::map<uint32_t, PartialMessage> partialMsgs;
 
   // WebSocket events only add to this queue, and loop() does the actual work. On
   // the ESP32 they run in a separate task, so access has to be locked.
   struct Request {
-    enum { Message, Status } type;
+    enum { Message, TooLong, Status } type;
     String text;
     // WebSocket client that sent the message, or 0 for serial
     uint32_t clientId;
@@ -67,7 +74,12 @@ class ESPServer {
                         size_t len);
   void pushRequest(Request request);
   bool popRequest(Request& request);
-  void processMessage(const String& text, uint32_t clientId = 0);
+  // Sends to a WebSocket client, or to everyone (including serial) if it's 0
+  // Returns false if there isn't enough memory
+  bool send(const JsonDocument& doc, uint32_t clientId = 0);
+  void processMessage(String text, uint32_t clientId = 0);
+  void reportTooLong();
+  bool parseMessage(String& text, JsonDocument& msg);
   void restoreState();
   void connectCamera(JsonDocument& msg);
   void startSequence(JsonDocument& msg);
