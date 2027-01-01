@@ -62,6 +62,7 @@ body {
 }
 
 :root:not(.dark) {
+  color-scheme: light;
   --gray-5: var(--black);
   --gray-10: var(--darkest);
   --gray-15: var(--darker);
@@ -80,6 +81,7 @@ body {
 }
 
 :root.dark {
+  color-scheme: dark;
   --gray-5: var(--white);
   --gray-10: var(--lightest);
   --gray-15: var(--lighter);

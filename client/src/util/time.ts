@@ -1,8 +1,13 @@
-// Formats seconds like "2d 3h", "1h 05m 09s", or "4.5s"
-export function formatDuration(seconds: number): string {
+// Formats seconds like "2d 03h 00m 00s", "1h 05m 09s", or "4.5s". Decimals can
+// always be shown to keep the text from jumping around during a countdown.
+export function formatDuration(
+  seconds: number,
+  alwaysShowDecimals = false
+): string {
   if (!isFinite(seconds)) return "unlimited";
   const tenths = Math.round(Math.max(seconds, 0) * 10) / 10;
-  if (tenths < 60) return `${tenths}s`;
+  if (tenths < 60)
+    return `${alwaysShowDecimals ? tenths.toFixed(1) : tenths}s`;
 
   const total = Math.round(seconds);
   const parts = [

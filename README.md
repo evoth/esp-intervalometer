@@ -50,6 +50,7 @@ An ESP32/ESP8266-based web app and server that runs sequences of camera actions,
 [<img src="screenshots/screenshot_2.png" alt="Screenshot showing sequence editor" width="200">](/screenshots/screenshot_2.png)
 [<img src="screenshots/screenshot_3.png" alt="Screenshot showing sequence in progress" width="200">](/screenshots/screenshot_3.png)
 [<img src="screenshots/screenshot_5.png" alt="Screenshot showing sequence summary and saved sequences" width="200">](/screenshots/screenshot_5.png)
+[<img src="screenshots/screenshot_6.png" alt="Screenshot showing repeating schedules and Wi-Fi settings" width="200">](/screenshots/screenshot_6.png)
 [<img src="screenshots/screenshot_4.png" alt="Screenshot showing example of error message" width="200">](/screenshots/screenshot_4.png)
 
 ## Installation
@@ -166,16 +167,17 @@ A sequence is a list of actions that run in order. Use the `Sequence` section to
 | `Loop`, `End loop`                                                                               | Repeats the actions in between                                                                 |
 | `Dark frame cover`, `Device power`                                                               | Sends a message to another device (see [Serial interface](#serial-interface))                  |
 
-Each action has a time in seconds, which is measured in one of two ways:
+Each action has a time, which is measured in one of these ways:
 
 - `from start`: Since the start of the current loop cycle, or of the whole sequence if it isn't in a loop
 - `after previous`: Since the previous action
+- `at date/time`: At a specific date and time (see [Starting at a certain time](#starting-at-a-certain-time))
 
-A loop stops once it reaches its duration (in seconds) or number of repetitions, whichever comes first. A value of 0 means no limit, so a loop with both set to 0 repeats until you stop it. The duration is only checked at the end of each cycle, so the last cycle is never cut short. Loops can be placed inside of other loops.
+A loop stops once it reaches its duration or number of repetitions, whichever comes first. A value of 0 means no limit, so a loop with both set to 0 repeats until you stop it. The duration is only checked at the end of each cycle, so the last cycle is never cut short. Loops can be placed inside of other loops.
 
 ### Saving sequences
 
-Use the `Saved sequences` section to save the current sequence on the ESP under a name, or to load and delete saved ones. They're kept in the board's flash, so there's no need for an SD card, and they stay there when restarting the board or uploading new firmware. Avoid saving while a sequence is running, since it can delay an action by up to about a second. The ESP8266 has less memory, so keep sequences to around 80 actions or fewer (loops help with this).
+Use the `Saved sequences` section to save the current sequence on the ESP under a name, or to load and delete saved ones. They're kept in the board's flash, so there's no need for an SD card, and they stay there when restarting the board or uploading new firmware. Avoid saving while a sequence is running, since it can delay an action by up to about a second. The ESP8266 has less memory, so keep sequences to around 40 actions or fewer (loops help with this).
 
 The last sequence that was started is also remembered, and will be shown after the board restarts. It won't start again by itself, unless it was still waiting for its start time.
 

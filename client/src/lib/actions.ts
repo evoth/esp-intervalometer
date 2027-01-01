@@ -14,7 +14,13 @@ type NumericalField = {
   units?: string;
 };
 
-type ActionField = EnumField | NumericalField;
+// Value is in seconds
+type DurationField = {
+  key: string;
+  type: "duration";
+};
+
+type ActionField = EnumField | NumericalField | DurationField;
 
 type ActionDef = {
   actionType: "CCAPI" | "IR_TRIGGER" | "SERIAL" | "CONTROL";
@@ -317,10 +323,7 @@ export const ACTIONS_DEF: Record<string, ActionDef> = {
     fields: {
       Duration: {
         key: "duration",
-        type: "numerical",
-        min: 0,
-        placeholder: "Duration in seconds",
-        units: "seconds",
+        type: "duration",
       },
       Repetitions: {
         key: "repetitions",

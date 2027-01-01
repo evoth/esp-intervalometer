@@ -1,5 +1,6 @@
 <script lang="ts">
   import { state } from "../stores.js";
+  import { formatDuration } from "../util/time.js";
   import Section from "./Section.svelte";
 
   let timeReceived = Date.now();
@@ -35,15 +36,16 @@
     Next action index: {$state.actionIndex == -1
       ? 1
       : $state.actionIndex + 1}/{$state.actions.length}
-    Time until next action: {timeUntilNext.toFixed(1)}
+    Time until next action: {formatDuration(timeUntilNext, true)}
   </p>
   {#each $state.loops as loop}
     <p>
       <strong>Loop {loop.startIndex}</strong>
-      Time in loop: {((timeNow - loop.startTime) / 1000).toFixed(
-        1
-      )}{#if loop.duration > 0}/{loop.duration}{/if}
-      Time in cycle: {((timeNow - loop.cycleTime) / 1000).toFixed(1)}
+      Time in loop: {formatDuration(
+        (timeNow - loop.startTime) / 1000,
+        true
+      )}{#if loop.duration > 0}&nbsp;/ {formatDuration(loop.duration)}{/if}
+      Time in cycle: {formatDuration((timeNow - loop.cycleTime) / 1000, true)}
       Number of cycles: {loop.completedReps}{#if loop.repetitions > 0}/{loop.repetitions}{/if}
     </p>
   {/each}

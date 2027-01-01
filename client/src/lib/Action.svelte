@@ -1,5 +1,6 @@
 <script lang="ts">
   import DateTimeInput from "../util/DateTimeInput.svelte";
+  import DurationInput from "../util/DurationInput.svelte";
   import SelectDropdown from "../util/SelectDropdown.svelte";
   import { ACTIONS_DEF, type Action } from "./actions";
 
@@ -80,14 +81,7 @@
     {#if action.timeMode === "at date/time"}
       <DateTimeInput bind:value={action.time} />
     {:else}
-      <input
-        type="number"
-        step="any"
-        min="0"
-        bind:value={action.time}
-        placeholder="Time offset in seconds"
-      />
-      seconds
+      <DurationInput bind:value={action.time} />
     {/if}
   </label>
   <div>
@@ -107,6 +101,11 @@
           bind:value={action.fields[fieldKey]}
           options={actionDef.fields[fieldKey].options}
         />
+      {:else if actionDef.fields[fieldKey].type === "duration"}
+        <label>
+          {fieldKey}:
+          <DurationInput bind:value={action.fields[fieldKey]} />
+        </label>
       {:else if actionDef.fields[fieldKey].type === "numerical"}
         <label>
           {fieldKey}
