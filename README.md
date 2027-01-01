@@ -173,6 +173,8 @@ Each action has a time, which is measured in one of these ways:
 - `after previous`: Since the previous action
 - `at date/time`: At a specific date and time (see [Starting at a certain time](#starting-at-a-certain-time))
 
+Times and durations are entered in seconds. Press the arrows next to the field to use days, hours, and minutes instead.
+
 A loop stops once it reaches its duration or number of repetitions, whichever comes first. A value of 0 means no limit, so a loop with both set to 0 repeats until you stop it. The duration is only checked at the end of each cycle, so the last cycle is never cut short. Loops can be placed inside of other loops.
 
 ### Saving sequences
