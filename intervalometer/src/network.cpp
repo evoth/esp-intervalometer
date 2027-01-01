@@ -14,6 +14,7 @@
 static const char* WIFI_PATH = "/wifi.json";
 static const char* AP_PASSWORD = "defgecd7";
 static const unsigned long CONNECT_TIMEOUT = 20000;
+static const unsigned long SCAN_TIMEOUT = 30000;
 static const unsigned long RETRY_INTERVAL = 5 * 60 * 1000;
 static const size_t MAX_NETWORKS = 20;
 
@@ -85,7 +86,9 @@ void Network::loop(bool isBusy) {
 
   if (isScanning) {
     int count = WiFi.scanComplete();
-    if (count != WIFI_SCAN_RUNNING)
+    // Searching takes longer while hosting a network. The ESP32 library reports
+    // that it failed after 6 seconds, but still finishes later.
+    if (count >= 0 || millis() - scanTime > SCAN_TIMEOUT)
       finishScan(count);
     return;
   }
@@ -195,6 +198,7 @@ void Network::scan(bool isBusy) {
   networks.clear();
   WiFi.mode(WIFI_AP_STA);
   isScanning = true;
+  scanTime = millis();
   if (WiFi.scanNetworks(true) == WIFI_SCAN_FAILED)
     finishScan(WIFI_SCAN_FAILED);
   else

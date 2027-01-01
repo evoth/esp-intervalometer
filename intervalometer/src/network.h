@@ -43,6 +43,7 @@ class Network {
   unsigned long attemptTime = 0;
   bool retryNow = false;
   bool isScanning = false;
+  unsigned long scanTime = 0;
   JsonDocument networks;
 
   bool loadSaved();
