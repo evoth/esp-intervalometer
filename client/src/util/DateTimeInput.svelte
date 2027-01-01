@@ -27,3 +27,13 @@
   on:change={onChange}
   aria-label="Date and time"
 />
+
+<style>
+  input {
+    /* Move below the label if there isn't enough space */
+    flex: 1 1 15.5rem;
+    /* Safari ignores the width otherwise */
+    -webkit-appearance: none;
+    appearance: none;
+  }
+</style>

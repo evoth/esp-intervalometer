@@ -76,7 +76,7 @@
       >
     </button>
   </div>
-  <label>
+  <label class="wrap">
     Time:
     {#if action.timeMode === "at date/time"}
       <DateTimeInput bind:value={action.time} />
@@ -102,7 +102,7 @@
           options={actionDef.fields[fieldKey].options}
         />
       {:else if actionDef.fields[fieldKey].type === "duration"}
-        <label>
+        <label class="wrap">
           {fieldKey}:
           <DurationInput bind:value={action.fields[fieldKey]} />
         </label>
@@ -152,5 +152,10 @@
 
   label {
     padding: 0px;
+  }
+
+  .wrap {
+    flex-wrap: wrap;
+    row-gap: 4px;
   }
 </style>

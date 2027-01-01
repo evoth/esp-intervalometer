@@ -105,6 +105,11 @@ body {
   margin: 0 auto;
   padding: 2rem;
 }
+@media (max-width: 480px) {
+  #app {
+    padding: 2rem 1rem;
+  }
+}
 
 button {
   border-radius: 0.5rem;
@@ -166,6 +171,7 @@ input {
   background-color: var(--gray-85);
   transition: background-color 0.2s, color 0.2s, border-color 0.2s;
   width: 100%;
+  min-width: 0;
 }
 input:hover {
   border-color: var(--gray-65);

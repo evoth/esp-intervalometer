@@ -60,7 +60,8 @@
 <style>
   div {
     display: flex;
-    flex: 1;
+    /* Move below the label if there isn't enough space */
+    flex: 1 1 11rem;
     align-items: center;
     gap: 4px;
     min-width: 0;
