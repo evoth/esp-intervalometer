@@ -276,10 +276,9 @@ void ESPServer::setTime(JsonDocument& msg, uint32_t clientId) {
   // The page does this whenever it connects, so don't replace the last status
   // message (which could be why a sequence failed)
   if (clientId == 0) {
-    statusCode = success ? 200 : 400;
-    snprintf(statusMsg, sizeof(statusMsg), "%s",
-             success ? BOARD_NAME " clock set successfully."
-                     : "Time is missing or invalid.");
+    setStatus(success ? 200 : 400, "%s",
+              success ? BOARD_NAME " clock set successfully."
+                      : "Time is missing or invalid.");
   }
   sendSchedules();
 }
@@ -363,9 +362,8 @@ bool ESPServer::parseMessage(String& text, JsonDocument& msg) {
 }
 
 void ESPServer::reportTooLong() {
-  statusCode = 507;
-  snprintf(statusMsg, sizeof(statusMsg),
-           "Message was incomplete or too long. Try using fewer actions.");
+  setStatus(507,
+            "Message was incomplete or too long. Try using fewer actions.");
   sendStatus();
 }
 
@@ -422,8 +420,7 @@ void ESPServer::processMessage(String text, uint32_t clientId) {
   } else if (command == "triggerIR") {
     intervalometer.ir.trigger(parseIRMode(msg["mode"]));
   } else {
-    statusCode = 0;
-    snprintf(statusMsg, sizeof(statusMsg), "Unknown command.");
+    setStatus(0, "Unknown command.");
   }
 
   sendStatus();

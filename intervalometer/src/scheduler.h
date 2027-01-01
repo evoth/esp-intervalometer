@@ -3,6 +3,7 @@
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
+#include <functional>
 #include <vector>
 #include "storage.h"
 
@@ -46,6 +47,8 @@ class Scheduler {
   int64_t lastLocal = 0;
 
   bool write();
+  // Returns false if there weren't any
+  bool removeIf(std::function<bool(const Schedule&)> shouldRemove);
   int64_t getNextRun(const Schedule& schedule);
 };
 

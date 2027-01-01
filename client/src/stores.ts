@@ -1,4 +1,4 @@
-import { writable } from "svelte/store";
+import { get, writable } from "svelte/store";
 import type { Action } from "./lib/actions";
 
 export const isConnected = writable(false);
@@ -65,6 +65,11 @@ export const currentSequence = writable<{ id?: string; name: string }>({
   name: "",
 });
 export const socket = writable<WebSocket>();
+// Sends a command to the ESP, which always replies with its status
+export const send = (command: string, fields: object = {}) => {
+  get(socket).send(JSON.stringify({ command, ...fields }));
+  isLoading.set(true);
+};
 export const actions = writable<Action[]>([
   {
     action: "Trigger shutter",

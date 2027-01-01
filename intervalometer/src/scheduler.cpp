@@ -17,29 +17,33 @@ static bool isOnDay(const Schedule& schedule, int64_t localDay) {
   return schedule.days & (1 << ((localDay + 4) % 7));
 }
 
+static Schedule fromJson(JsonVariantConst item) {
+  return {item["id"] | "", item["sequenceId"] | "", item["minutes"] | -1,
+          item["days"] | 0, item["enabled"] | true};
+}
+
+static void toJson(const Schedule& schedule, JsonObject item) {
+  item["id"] = schedule.id;
+  item["sequenceId"] = schedule.sequenceId;
+  item["minutes"] = schedule.minutes;
+  item["days"] = schedule.days;
+  item["enabled"] = schedule.enabled;
+}
+
 void Scheduler::begin() {
   JsonDocument doc;
   if (!storage.read(SCHEDULES_PATH, doc))
     return;
-  for (JsonVariant item : doc["schedules"].as<JsonArray>()) {
-    schedules.push_back({item["id"].as<String>(),
-                         item["sequenceId"].as<String>(), item["minutes"],
-                         item["days"], item["enabled"]});
-  }
+  for (JsonVariantConst item : doc["schedules"].as<JsonArrayConst>())
+    schedules.push_back(fromJson(item));
 }
 
 bool Scheduler::write() {
   JsonDocument doc;
   doc["version"] = 1;
   JsonArray list = doc["schedules"].to<JsonArray>();
-  for (const Schedule& schedule : schedules) {
-    JsonObject item = list.add<JsonObject>();
-    item["id"] = schedule.id;
-    item["sequenceId"] = schedule.sequenceId;
-    item["minutes"] = schedule.minutes;
-    item["days"] = schedule.days;
-    item["enabled"] = schedule.enabled;
-  }
+  for (const Schedule& schedule : schedules)
+    toJson(schedule, list.add<JsonObject>());
   return storage.write(SCHEDULES_PATH, doc);
 }
 
@@ -102,11 +106,7 @@ void Scheduler::describe(JsonDocument& doc) {
   JsonArray list = doc["schedules"].to<JsonArray>();
   for (const Schedule& schedule : schedules) {
     JsonObject item = list.add<JsonObject>();
-    item["id"] = schedule.id;
-    item["sequenceId"] = schedule.sequenceId;
-    item["minutes"] = schedule.minutes;
-    item["days"] = schedule.days;
-    item["enabled"] = schedule.enabled;
+    toJson(schedule, item);
     item["nextRun"] = getNextRun(schedule);
     item["lastRun"] = schedule.lastRun;
     item["lastResult"] = schedule.lastResult;
@@ -114,18 +114,15 @@ void Scheduler::describe(JsonDocument& doc) {
 }
 
 void Scheduler::save(JsonDocument& msg) {
-  Schedule schedule = {msg["id"] | "", msg["sequenceId"] | "",
-                       msg["minutes"] | -1, msg["days"] | 0,
-                       msg["enabled"] | true};
+  Schedule schedule = fromJson(msg);
   bool sequenceExists = std::any_of(
       storage.sequences.begin(), storage.sequences.end(),
       [&](const SavedSequence& s) { return s.id == schedule.sequenceId; });
   if (!Storage::isValidId(schedule.id) || !sequenceExists ||
       schedule.minutes < 0 || schedule.minutes >= MINUTES_PER_DAY ||
       schedule.days < 1 || schedule.days > 127) {
-    statusCode = 400;
-    snprintf(statusMsg, sizeof(statusMsg),
-             "Schedule needs a saved sequence, a time, and at least one day.");
+    setStatus(400,
+              "Schedule needs a saved sequence, a time, and at least one day.");
     return;
   }
 
@@ -136,9 +133,7 @@ void Scheduler::save(JsonDocument& msg) {
   if (existing != schedules.end()) {
     *existing = schedule;
   } else if (schedules.size() >= MAX_SCHEDULES) {
-    statusCode = 507;
-    snprintf(statusMsg, sizeof(statusMsg), "There can be up to %u schedules.",
-             (unsigned)MAX_SCHEDULES);
+    setStatus(507, "There can be up to %u schedules.", (unsigned)MAX_SCHEDULES);
     return;
   } else {
     schedules.push_back(schedule);
@@ -146,35 +141,28 @@ void Scheduler::save(JsonDocument& msg) {
 
   if (!write()) {
     schedules = previous;
-    statusCode = 507;
-    snprintf(statusMsg, sizeof(statusMsg),
-             "Could not save schedule. The storage may be full.");
+    setStatus(507, "Could not save schedule. The storage may be full.");
     return;
   }
-  statusCode = 200;
-  snprintf(statusMsg, sizeof(statusMsg), "Saved schedule.");
+  setStatus(200, "Saved schedule.");
+}
+
+bool Scheduler::removeIf(std::function<bool(const Schedule&)> shouldRemove) {
+  auto end = std::remove_if(schedules.begin(), schedules.end(), shouldRemove);
+  if (end == schedules.end())
+    return false;
+  schedules.erase(end, schedules.end());
+  write();
+  return true;
 }
 
 void Scheduler::remove(const String& id) {
-  size_t previousSize = schedules.size();
-  schedules.erase(std::remove_if(schedules.begin(), schedules.end(),
-                                 [&](const Schedule& s) { return s.id == id; }),
-                  schedules.end());
-  bool isFound = schedules.size() != previousSize;
-  if (isFound)
-    write();
-  statusCode = isFound ? 200 : 404;
-  snprintf(statusMsg, sizeof(statusMsg),
-           isFound ? "Deleted schedule." : "Could not find schedule.");
+  if (removeIf([&](const Schedule& s) { return s.id == id; }))
+    setStatus(200, "Deleted schedule.");
+  else
+    setStatus(404, "Could not find schedule.");
 }
 
 void Scheduler::removeForSequence(const String& sequenceId) {
-  size_t previousSize = schedules.size();
-  schedules.erase(
-      std::remove_if(
-          schedules.begin(), schedules.end(),
-          [&](const Schedule& s) { return s.sequenceId == sequenceId; }),
-      schedules.end());
-  if (schedules.size() != previousSize)
-    write();
+  removeIf([&](const Schedule& s) { return s.sequenceId == sequenceId; });
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { isLoading, socket, state, wifi } from "../stores.js";
+  import { send, state, wifi } from "../stores.js";
   import Section from "./Section.svelte";
 
   let ssid = "";
@@ -9,18 +9,13 @@
     ($state.isRunning && !$state.isWaitingToStart) ||
     $wifi.isScanning || $wifi.state === "connecting";
 
-  const send = (message: object) => {
-    $socket.send(JSON.stringify(message));
-    $isLoading = true;
-  };
-
   const join = () => {
-    send({ command: "joinWifi", ssid, password });
+    send("joinWifi", { ssid, password });
     password = "";
   };
 
   const forget = () => {
-    if (confirm(`Forget "${$wifi.ssid}"?`)) send({ command: "forgetWifi" });
+    if (confirm(`Forget "${$wifi.ssid}"?`)) send("forgetWifi");
   };
 </script>
 
@@ -62,7 +57,7 @@
   <button
     class="inverse"
     disabled={isBusy}
-    on:click={() => send({ command: "scanWifi" })}
+    on:click={() => send("scanWifi")}
   >
     {$wifi.isScanning ? "Searching..." : "Search for networks"}
   </button>

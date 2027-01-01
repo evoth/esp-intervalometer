@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { isLoading, socket, state } from "../stores.js";
+  import { isLoading, send, state } from "../stores.js";
   import Section from "./Section.svelte";
   let cameraIP: string | undefined;
   let isConnecting: boolean | undefined;
@@ -8,8 +8,8 @@
   isLoading.subscribe((value) => (isConnecting = value && isConnecting));
 
   const connect = () => {
-    $socket.send(JSON.stringify({ command: "connect", cameraIP }));
-    isConnecting = $isLoading = true;
+    send("connect", { cameraIP });
+    isConnecting = true;
   };
 </script>
 

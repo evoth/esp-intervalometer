@@ -1,12 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import {
-    isLoading,
-    library,
-    schedules,
-    socket,
-    type Schedule,
-  } from "../stores.js";
+  import { library, schedules, send, type Schedule } from "../stores.js";
   import { newId } from "../util/id.js";
   import { formatDuration, formatTime } from "../util/time.js";
   import Section from "./Section.svelte";
@@ -27,13 +21,7 @@
   const interval = setInterval(() => (now = Date.now()), 1000);
   onDestroy(() => clearInterval(interval));
 
-  const send = (message: object) => {
-    $socket.send(JSON.stringify(message));
-    $isLoading = true;
-  };
-
-  const save = ({ id, sequenceId, minutes, days, enabled }: Schedule) =>
-    send({ command: "saveSchedule", id, sequenceId, minutes, days, enabled });
+  const save = (schedule: Schedule) => send("saveSchedule", schedule);
 
   const add = () => {
     const [hours, minutes] = time.split(":").map(Number);
@@ -47,8 +35,7 @@
   };
 
   const remove = (id: string) => {
-    if (confirm("Delete this schedule?"))
-      send({ command: "deleteSchedule", id });
+    if (confirm("Delete this schedule?")) send("deleteSchedule", { id });
   };
 
   const getName = (sequences: typeof $library, id: string) =>
@@ -76,7 +63,7 @@
 <Section name="schedules">
   <h2 slot="heading">Schedules</h2>
   {#each $schedules as schedule (schedule.id)}
-    <div class="schedule">
+    <div class="schedule card">
       <strong>{getName($library, schedule.sequenceId)}</strong>
       <span>{describe(schedule)}</span>
       {#if !schedule.enabled}
@@ -143,10 +130,6 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    background-color: var(--gray-90);
-    padding: 10px 16px;
-    border-radius: 8px;
-    transition: background-color 0.2s;
     overflow-wrap: anywhere;
   }
 
@@ -169,16 +152,5 @@
 
   .days button:not(.inverse) {
     background-color: var(--gray-90);
-  }
-
-  select {
-    width: 100%;
-    min-width: 0;
-    border: 2px solid transparent;
-    border-radius: 8px;
-    padding: 0.6em;
-    font: inherit;
-    color: var(--gray-5);
-    background-color: var(--gray-85);
   }
 </style>

@@ -66,8 +66,7 @@ void Network::connect() {
 void Network::fail(const String& message) {
   // Only replace the last status message if the user is waiting for this
   if (!isSaved) {
-    statusCode = 500;
-    snprintf(statusMsg, sizeof(statusMsg), "%s", message.c_str());
+    setStatus(500, "%s", message.c_str());
   }
   state = Failed;
   error = message;
@@ -140,8 +139,7 @@ void Network::finishConnecting() {
   networks.clear();
   error = "";
   if (!isSaved) {
-    statusCode = 200;
-    snprintf(statusMsg, sizeof(statusMsg), "Joined '%s'.", ssid.c_str());
+    setStatus(200, "Joined '%s'.", ssid.c_str());
     JsonDocument doc;
     doc["ssid"] = ssid;
     doc["password"] = password;
@@ -185,14 +183,11 @@ void Network::startMDNS() {
 
 void Network::scan(bool isBusy) {
   if (isBusy || state == Connecting) {
-    statusCode = 409;
-    snprintf(statusMsg, sizeof(statusMsg),
-             isBusy ? "Stop the sequence before searching for networks."
-                    : "Wait until joining the network is done.");
+    setStatus(409, isBusy ? "Stop the sequence before searching for networks."
+                          : "Wait until joining the network is done.");
     return;
   }
-  statusCode = 0;
-  snprintf(statusMsg, sizeof(statusMsg), "Searching for networks...");
+  setStatus(0, "Searching for networks...");
   if (isScanning)
     return;
   networks.clear();
@@ -231,10 +226,9 @@ void Network::finishScan(int count) {
   if (state != Connected)
     WiFi.mode(WIFI_AP);
 
-  statusCode = count < 0 ? 500 : 200;
-  snprintf(statusMsg, sizeof(statusMsg),
-           count < 0 ? "Could not search for networks."
-                     : "Finished searching for networks.");
+  setStatus(count < 0 ? 500 : 200, count < 0
+                                       ? "Could not search for networks."
+                                       : "Finished searching for networks.");
   onChange();
 }
 
@@ -245,20 +239,18 @@ void Network::join(const String& newSSID,
                  (newPassword.length() == 0 || newPassword.length() >= 8) &&
                  newPassword.length() <= 64;
   if (!isValid || isBusy || isScanning) {
-    statusCode = isValid ? 409 : 400;
-    snprintf(statusMsg, sizeof(statusMsg),
-             !isValid ? "Network needs a name and a password of at least 8 "
-                        "characters (or none if it's open)."
-             : isBusy ? "Stop the sequence before joining a network."
-                      : "Wait until searching for networks is done.");
+    setStatus(isValid ? 409 : 400,
+              !isValid ? "Network needs a name and a password of at least 8 "
+                         "characters (or none if it's open)."
+              : isBusy ? "Stop the sequence before joining a network."
+                       : "Wait until searching for networks is done.");
     return;
   }
   ssid = newSSID;
   password = newPassword;
   isSaved = false;
   error = "";
-  statusCode = 0;
-  snprintf(statusMsg, sizeof(statusMsg), "Joining '%s'...", ssid.c_str());
+  setStatus(0, "Joining '%s'...", ssid.c_str());
   connect();
 }
 
@@ -272,8 +264,7 @@ void Network::forget() {
   MDNS.end();
   WiFi.disconnect();
   WiFi.mode(WIFI_AP);
-  statusCode = 200;
-  snprintf(statusMsg, sizeof(statusMsg), "Forgot Wi-Fi network.");
+  setStatus(200, "Forgot Wi-Fi network.");
   onChange();
 }
 

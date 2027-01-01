@@ -49,17 +49,14 @@ void Intervalometer::action() {
       String actionText;
       serializeJson(sequence()[actionIndex], actionText);
       Serial.println(actionText);
-      statusCode = 200;
-      snprintf(statusMsg, sizeof(statusMsg),
-               "Successfully sent '%s' action via serial.", actionName.c_str());
+      setStatus(200, "Successfully sent '%s' action via serial.",
+                actionName.c_str());
     } else if (actionType == "CONTROL") {
       if (actionName == "Loop") {
         loops.push_back(Loop(actionIndex + 1,
                              sequence()[actionIndex]["body"]["duration"],
                              sequence()[actionIndex]["body"]["repetitions"]));
-        statusCode = 200;
-        snprintf(statusMsg, sizeof(statusMsg), "Started loop ID=%d",
-                 actionIndex + 1);
+        setStatus(200, "Started loop ID=%d", actionIndex + 1);
       } else if (actionName == "End loop") {
         endLoop = true;
       }
@@ -83,17 +80,16 @@ void Intervalometer::action() {
       return;
     }
 
-    statusCode = 0;
     if ((currentLoop.repetitions > 0 &&
          currentLoop.completedReps >= currentLoop.repetitions) ||
         (currentLoop.duration > 0 &&
          millis() - currentLoop.startTime >= currentLoop.duration * 1000)) {
       loops.pop_back();
-      snprintf(statusMsg, sizeof(statusMsg), "Ending loop...");
+      setStatus(0, "Ending loop...");
     } else {
       actionIndex = currentLoop.startIndex;
       currentLoop.cycleTime = millis();
-      snprintf(statusMsg, sizeof(statusMsg), "Restarting loop...");
+      setStatus(0, "Restarting loop...");
       break;
     }
   }
@@ -159,9 +155,7 @@ void Intervalometer::stop() {
   isRunning = false;
   isStopping = false;
   nextEpochTime = 0;
-  statusCode = 200;
-  snprintf(statusMsg, sizeof(statusMsg),
-           "Intervalometer stopped successfully.");
+  setStatus(200, "Intervalometer stopped successfully.");
   sendStatus();
 }
 
@@ -175,16 +169,13 @@ void Intervalometer::stopAfterLast() {
       camera.releaseShutter();
     stop();
     if (wasPressed && camera.shutterIsPressed) {
-      statusCode = 500;
-      snprintf(statusMsg, sizeof(statusMsg),
-               "Intervalometer stopped, but could not release the shutter.");
+      setStatus(500,
+                "Intervalometer stopped, but could not release the shutter.");
     }
     return;
   }
   isStopping = true;
-  statusCode = 0;
-  snprintf(statusMsg, sizeof(statusMsg),
-           "Stopping intervalometer after last action...");
+  setStatus(0, "Stopping intervalometer after last action...");
   sendStatus();
 }
 
@@ -203,10 +194,10 @@ void Intervalometer::loop() {
     if (isResumed && isWaitingToStart()) {
       // It may have already run, or it's too late
       stop();
-      statusCode = 500;
-      snprintf(statusMsg, sizeof(statusMsg),
-               "Sequence didn't continue, since its start time passed while the "
-               "ESP was off.");
+      setStatus(
+          500,
+          "Sequence didn't continue, since its start time passed while the "
+          "ESP was off.");
       sendStatus();
       return;
     }

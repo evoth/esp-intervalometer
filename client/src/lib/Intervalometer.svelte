@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions, isLoading, socket, state } from "../stores.js";
+  import { actions, isLoading, send, state } from "../stores.js";
   import { onDestroy } from "svelte";
   import { formatDuration, formatTime } from "../util/time.js";
   import { compileSequence } from "./actions.js";
@@ -33,19 +33,16 @@
   ].filter(Boolean);
 
   const start = () => {
-    $socket.send(
-      JSON.stringify({
-        command: "start",
-        sequence: compileSequence($actions),
-        actions: $actions,
-      })
-    );
-    isUpdating = $isLoading = true;
+    send("start", {
+      sequence: compileSequence($actions),
+      actions: $actions,
+    });
+    isUpdating = true;
   };
 
   const stop = () => {
-    $socket.send(JSON.stringify({ command: "stop" }));
-    isUpdating = $isLoading = true;
+    send("stop");
+    isUpdating = true;
   };
 </script>
 

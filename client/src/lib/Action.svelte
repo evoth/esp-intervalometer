@@ -26,7 +26,7 @@
   const actionDef = ACTIONS_DEF[action.action];
 </script>
 
-<div class="container">
+<div class="container card">
   <div class="heading">
     <h3>{index + 1}. {action.action}</h3>
     <div style="flex: 1"></div>
@@ -138,10 +138,6 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    background-color: var(--gray-90);
-    padding: 10px 16px;
-    border-radius: 8px;
-    transition: background-color 0.2s;
   }
 
   .icon-container {

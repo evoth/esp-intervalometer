@@ -128,13 +128,10 @@ bool Storage::loadSequence(const String& id,
   filter["actions"] = true;
   filter["sequence"] = !onlyActions;
   if (!isValidId(id) || !read(sequencePath(id), doc, filter)) {
-    statusCode = 404;
-    snprintf(statusMsg, sizeof(statusMsg), "Could not find saved sequence.");
+    setStatus(404, "Could not find saved sequence.");
     return false;
   }
-  statusCode = 200;
-  snprintf(statusMsg, sizeof(statusMsg), "Loaded sequence '%s'.",
-           doc["name"].as<String>().c_str());
+  setStatus(200, "Loaded sequence '%s'.", doc["name"].as<String>().c_str());
   return true;
 }
 
@@ -143,10 +140,9 @@ void Storage::saveSequence(const String& id,
                            JsonDocument& msg) {
   if (!isValidId(id) || name.length() == 0 || name.length() > MAX_NAME_LENGTH ||
       !msg["actions"].is<JsonArray>() || !msg["sequence"].is<JsonArray>()) {
-    statusCode = 400;
-    snprintf(statusMsg, sizeof(statusMsg),
-             "Sequence needs a valid ID and a name of up to %u characters.",
-             (unsigned)MAX_NAME_LENGTH);
+    setStatus(400,
+              "Sequence needs a valid ID and a name of up to %u characters.",
+              (unsigned)MAX_NAME_LENGTH);
     return;
   }
 
@@ -156,24 +152,19 @@ void Storage::saveSequence(const String& id,
   msg["version"] = FORMAT_VERSION;
 
   if (!write(sequencePath(id), msg)) {
-    statusCode = 507;
-    snprintf(statusMsg, sizeof(statusMsg),
-             "Could not save sequence. The storage may be full.");
+    setStatus(507, "Could not save sequence. The storage may be full.");
     return;
   }
 
   listSequences();
-  statusCode = 200;
-  snprintf(statusMsg, sizeof(statusMsg), "Saved sequence '%s'.", name.c_str());
+  setStatus(200, "Saved sequence '%s'.", name.c_str());
 }
 
 void Storage::deleteSequence(const String& id) {
   if (!mounted || !isValidId(id) || !LittleFS.remove(sequencePath(id))) {
-    statusCode = 404;
-    snprintf(statusMsg, sizeof(statusMsg), "Could not find saved sequence.");
+    setStatus(404, "Could not find saved sequence.");
     return;
   }
   listSequences();
-  statusCode = 200;
-  snprintf(statusMsg, sizeof(statusMsg), "Deleted sequence.");
+  setStatus(200, "Deleted sequence.");
 }

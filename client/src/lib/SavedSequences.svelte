@@ -2,10 +2,9 @@
   import {
     actions,
     currentSequence,
-    isLoading,
     library,
     schedules,
-    socket,
+    send,
   } from "../stores.js";
   import { newId } from "../util/id.js";
   import { compileSequence } from "./actions.js";
@@ -15,14 +14,8 @@
   $: currentId = $library.find(({ id }) => id === $currentSequence.id)?.id;
   $: name = $currentSequence.name.trim();
 
-  const send = (message: object) => {
-    $socket.send(JSON.stringify(message));
-    $isLoading = true;
-  };
-
   const save = (id: string) => {
-    send({
-      command: "saveSequence",
+    send("saveSequence", {
       id,
       name,
       actions: $actions,
@@ -31,21 +24,21 @@
     $currentSequence = { id, name };
   };
 
-  const load = (id: string) => send({ command: "loadSequence", id });
+  const load = (id: string) => send("loadSequence", { id });
 
   const remove = (id: string, name: string) => {
     const isScheduled = $schedules.some(({ sequenceId }) => sequenceId === id);
     const question = isScheduled
       ? `Delete "${name}" and its schedules?`
       : `Delete "${name}"?`;
-    if (confirm(question)) send({ command: "deleteSequence", id });
+    if (confirm(question)) send("deleteSequence", { id });
   };
 </script>
 
 <Section name="saved-sequences">
   <h2 slot="heading">Saved sequences</h2>
   {#each $library as sequence (sequence.id)}
-    <div class="row">
+    <div class="row card">
       <span class:current={sequence.id === currentId}>{sequence.name}</span>
       <button on:click={() => load(sequence.id)}>Load</button>
       <button on:click={() => remove(sequence.id, sequence.name)}>
@@ -81,10 +74,6 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    background-color: var(--gray-90);
-    padding: 10px 16px;
-    border-radius: 8px;
-    transition: background-color 0.2s;
   }
 
   .row span {
