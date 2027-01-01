@@ -3,9 +3,9 @@
 
 #include <ArduinoJson.h>
 
-extern void setEspTime(JsonDocument doc);
+// Milliseconds since epoch, or since boot if the clock hasn't been set
+extern int64_t epochMillis();
 
-extern unsigned long millisecond();
-extern unsigned long msOffset;
+extern void setEspTime(JsonDocument doc);
 
 #endif

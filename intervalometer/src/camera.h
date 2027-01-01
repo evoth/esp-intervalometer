@@ -2,12 +2,11 @@
 #define ESP_INT_CAMERA_H
 
 #include <ArduinoJson.h>
-#include <ESP8266HTTPClient.h>
-#include <ESP8266WiFi.h>
+#include "platform.h"
 
 class CCAPI {
  public:
-  char cameraIP[32];
+  char cameraIP[32] = "";
   bool connected = false;
   bool shutterIsPressed = false;
 
@@ -19,8 +18,7 @@ class CCAPI {
   void executeAction(String name, String method, String url, JsonObject body);
 
  private:
-  char apiUrl[64];
-  char expSetting[16];
+  char apiUrl[64] = "";
   const char* apiUrlTemplate = "http://%s:8080/ccapi";
   WiFiClient client;
   HTTPClient http;

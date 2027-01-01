@@ -48,10 +48,10 @@
 </script>
 
 <Section name="connect-esp">
-  <h2 slot="heading">Connect to ESP8266</h2>
+  <h2 slot="heading">Connect to ESP</h2>
   <label>
     <span>IP address:</span>
-    <input bind:value={espIPInput} placeholder="ESP8266 IP address" />
+    <input bind:value={espIPInput} placeholder="ESP IP address" />
   </label>
   {#if !$isConnected || espIPInput != $espIP}
     <button class="inverse" on:click={connect}> Connect </button>

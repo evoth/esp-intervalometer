@@ -280,8 +280,17 @@ export const ACTIONS_DEF: Record<string, ActionDef> = {
   "Canon IR Trigger": {
     actionType: "IR_TRIGGER",
     staticFields: {},
-    body: {},
-    fields: {},
+    body: {
+      mode: "immediate",
+    },
+    fields: {
+      // "delayed" makes the camera wait 2 seconds before releasing the shutter
+      Mode: {
+        key: "mode",
+        type: "enum",
+        options: ["immediate", "delayed"],
+      },
+    },
   },
   "Dark frame cover": {
     actionType: "SERIAL",

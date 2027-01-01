@@ -1,20 +1,23 @@
 #include "espServer.h"
-#include <TimeLib.h>
 #include "camera.h"
 #include "clock.h"
+#include "platform.h"
 #include "resources.h"
 #include "status.h"
 
 void ESPServer::initAP() {
-  const char* macAddress = WiFi.macAddress().c_str();
-  char ssid[18];
-  snprintf(ssid, sizeof(ssid), "ESP8266_AP_%c%c%c%c%c%c", macAddress[9],
-           macAddress[10], macAddress[12], macAddress[13], macAddress[15],
-           macAddress[16]);
+  // No saved credentials or station mode, since we only host a network
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_AP);
+
+  // Last 3 bytes of the MAC address differentiate multiple devices
+  String mac = WiFi.macAddress();
+  mac.replace(":", "");
+  String ssid = BOARD_NAME "_AP_" + mac.substring(6);
   const char* password = "defgecd7";
 
   Serial.print("Starting soft-AP... ");
-  WiFi.softAP(ssid, password);
+  Serial.println(WiFi.softAP(ssid.c_str(), password) ? ssid : "failed!");
 
   Serial.print("Soft-AP IP address: ");
   Serial.println(WiFi.softAPIP());
@@ -22,11 +25,13 @@ void ESPServer::initAP() {
 
 void ESPServer::initWebServer() {
   server.on("/", HTTP_GET, [](AsyncWebServerRequest* req) {
-    req->send_P(200, "text/html", indexHtml);
+    req->send(200, "text/html", (const uint8_t*)indexHtml,
+              strlen_P(indexHtml));
   });
 
   server.on("/icon.svg", HTTP_GET, [](AsyncWebServerRequest* req) {
-    req->send_P(200, "image/svg+xml", iconSvg);
+    req->send(200, "image/svg+xml", (const uint8_t*)iconSvg,
+              strlen_P(iconSvg));
   });
 
   server.onNotFound([](AsyncWebServerRequest* req) {
@@ -57,8 +62,9 @@ void ESPServer::sendStatus() {
   JsonDocument status;
   status["statusCode"] = statusCode;
   status["statusMsg"] = statusMsg;
-  status["sec"] = now();
-  status["ms"] = millisecond();
+  int64_t time = epochMillis();
+  status["sec"] = time / 1000;
+  status["ms"] = time % 1000;
   status["millis"] = millis();
   status["cameraConnected"] = intervalometer.camera.connected;
   status["cameraIP"] = intervalometer.camera.cameraIP;
@@ -68,8 +74,7 @@ void ESPServer::sendStatus() {
   status["shutterIsPressed"] = intervalometer.camera.shutterIsPressed;
   status["actions"] = intervalometer.actions;
   status["actionIndex"] = intervalometer.actionIndex;
-  JsonDocument loopsDoc;
-  JsonArray loopsArray = loopsDoc.to<JsonArray>();
+  JsonArray loopsArray = status["loops"].to<JsonArray>();
   for (const Loop& loop : intervalometer.loops) {
     JsonObject obj = loopsArray.add<JsonObject>();
     obj["startIndex"] = loop.startIndex;
@@ -79,47 +84,84 @@ void ESPServer::sendStatus() {
     obj["repetitions"] = loop.repetitions;
     obj["completedReps"] = loop.completedReps;
   }
-  status["loops"] = loopsArray;
   String statusText;
   serializeJson(status, statusText);
   Serial.println(statusText);
-  webSocket.broadcastTXT(statusText);
+  webSocket.textAll(statusText);
 }
 
 void ESPServer::initWebSocketServer() {
-  webSocket.begin();
-  webSocket.onEvent(
-      [this](uint8_t num, WStype_t type, uint8_t* payload, size_t length) {
-        switch (type) {
-          case WStype_DISCONNECTED:
-            Serial.printf("[%u] Disconnected!\n", num);
-            break;
-          case WStype_CONNECTED: {
-            IPAddress ip = webSocket.remoteIP(num);
-            Serial.printf("[%u] Connected from %d.%d.%d.%d url: %s\n", num,
-                          ip[0], ip[1], ip[2], ip[3], payload);
-            sendStatus();
-          } break;
-          case WStype_TEXT:
-            if (!deserializeJson(msg, (const char*)payload)) {
-              newMsg = true;
-            }
-            break;
-          default:
-            break;
-        }
-      });
+  webSocket.onEvent([this](AsyncWebSocket* server, AsyncWebSocketClient* client,
+                           AwsEventType type, void* arg, uint8_t* data,
+                           size_t len) {
+    onWebSocketEvent(client, type, arg, data, len);
+  });
+  webSocketServer.addHandler(&webSocket);
+  webSocketServer.begin();
+}
+
+void ESPServer::onWebSocketEvent(AsyncWebSocketClient* client,
+                                 AwsEventType type,
+                                 void* arg,
+                                 uint8_t* data,
+                                 size_t len) {
+  switch (type) {
+    case WS_EVT_CONNECT:
+      pushRequest({Request::Status, ""});
+      break;
+    case WS_EVT_DISCONNECT:
+      partialMsgs.erase(client->id());
+      break;
+    case WS_EVT_DATA: {
+      // Long messages (e.g. large sequences) arrive in multiple pieces
+      AwsFrameInfo* info = (AwsFrameInfo*)arg;
+      if (info->message_opcode != WS_TEXT)
+        break;
+      String& partialMsg = partialMsgs[client->id()];
+      // Not checking info->num since it's also 0 for the last frame of a message
+      if (info->opcode != WS_CONTINUATION && info->index == 0)
+        partialMsg = "";
+      partialMsg.concat((const char*)data, len);
+      if (info->final && info->index + len == info->len) {
+        pushRequest({Request::Message, partialMsg});
+        partialMsgs.erase(client->id());
+      }
+    } break;
+    default:
+      break;
+  }
+}
+
+void ESPServer::pushRequest(Request request) {
+#if defined(ESP32)
+  std::lock_guard<std::mutex> lock(requestsMutex);
+#endif
+  requests.push_back(std::move(request));
+}
+
+// Returns false if there are no requests
+bool ESPServer::popRequest(Request& request) {
+#if defined(ESP32)
+  std::lock_guard<std::mutex> lock(requestsMutex);
+#endif
+  if (requests.empty())
+    return false;
+  request = std::move(requests.front());
+  requests.pop_front();
+  return true;
 }
 
 void ESPServer::initServer() {
+  intervalometer.ir.begin();
   initAP();
   initWebServer();
   initWebSocketServer();
 }
 
-// Execute command based on most recent WebSocket message
-void ESPServer::processRequest() {
-  if (!newMsg)
+// Execute command from a WebSocket or serial message
+void ESPServer::processMessage(const String& text) {
+  JsonDocument msg;
+  if (deserializeJson(msg, text))
     return;
 
   String command = msg["command"];
@@ -139,23 +181,32 @@ void ESPServer::processRequest() {
   } else if (command == "releaseShutter") {
     intervalometer.camera.releaseShutter();
   } else if (command == "triggerIR") {
-    intervalometer.ir.trigger();
+    intervalometer.ir.trigger(parseIRMode(msg["mode"]));
   } else {
     statusCode = 0;
     snprintf(statusMsg, sizeof(statusMsg), "Unknown command.");
   }
 
   sendStatus();
-  newMsg = false;
 }
 
 void ESPServer::loop() {
-  if (Serial.available()) {
-    String json = Serial.readStringUntil('\n');
-    if (!deserializeJson(msg, json)) {
-      newMsg = true;
-    }
+  if (Serial.available())
+    processMessage(Serial.readStringUntil('\n'));
+
+  Request request;
+  if (popRequest(request)) {
+    if (request.type == Request::Status)
+      sendStatus();
+    else
+      processMessage(request.text);
   }
-  processRequest();
+
+  // Frees clients that disconnected or exceed the limit
+  if (millis() - lastCleanup >= 1000) {
+    lastCleanup = millis();
+    webSocket.cleanupClients();
+  }
+
   intervalometer.loop();
 }

@@ -20,8 +20,8 @@
     isUpdating = $isLoading = true;
   };
 
-  const triggerIR = () => {
-    $socket.send(JSON.stringify({ command: "triggerIR" }));
+  const triggerIR = (mode: "immediate" | "delayed") => {
+    $socket.send(JSON.stringify({ command: "triggerIR", mode }));
     isUpdating = $isLoading = true;
   };
 </script>
@@ -35,7 +35,12 @@
   {:else}
     <button class="inverse" on:click={pressShutter}> Press shutter </button>
   {/if}
-  <button class="inverse" on:click={triggerIR}> Trigger IR release </button>
+  <button class="inverse" on:click={() => triggerIR("immediate")}>
+    Trigger IR release
+  </button>
+  <button class="inverse" on:click={() => triggerIR("delayed")}>
+    Trigger IR release (2 s delay)
+  </button>
 
   {#if isUpdating}
     <p>Loading...</p>

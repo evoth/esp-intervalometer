@@ -7,6 +7,11 @@
 #include "camera.h"
 #include "ir.h"
 
+// GPIO that drives the IR LED, set per board in platformio.ini
+#ifndef IR_LED_PIN
+#error "IR_LED_PIN must be defined in build_flags."
+#endif
+
 struct Loop {
   int startIndex;
   unsigned long startTime;
@@ -27,7 +32,7 @@ struct Loop {
 class Intervalometer {
  public:
   Intervalometer(std::function<void()> sendStatus)
-      : ir(13), loops(), sendStatus(sendStatus) {
+      : ir(IR_LED_PIN), loops(), sendStatus(sendStatus) {
     deserializeJson(
         actions,
         "[{\"action\":\"Trigger "

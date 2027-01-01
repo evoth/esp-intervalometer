@@ -9,7 +9,8 @@ int CCAPI::request(const char* method, const char* url, const char* body) {
   // Indicates semantic error like malformed URL
   if (!http.begin(client, url)) {
     snprintf(statusMsg, sizeof(statusMsg), "Could not connect to %s", url);
-    statusCode = HTTPC_ERROR_CONNECTION_FAILED;
+    // Same as the HTTP client's "connection failed/refused" error
+    statusCode = -1;
     return statusCode;
   }
 
@@ -53,7 +54,7 @@ int CCAPI::request(const char* method, const char* url, const char* body) {
 // Sends a GET request to base CCAPI URL to establish connection
 void CCAPI::connect(JsonDocument doc) {
   String cameraIPTemp = doc["cameraIP"];
-  snprintf(cameraIP, sizeof(cameraIP), cameraIPTemp.c_str());
+  snprintf(cameraIP, sizeof(cameraIP), "%s", cameraIPTemp.c_str());
   snprintf(apiUrl, sizeof(apiUrl), apiUrlTemplate, cameraIP);
 
   if (request("GET", apiUrl) != HTTP_CODE_OK) {
@@ -105,7 +106,7 @@ void CCAPI::releaseShutter() {
   shutterIsPressed = false;
 }
 
-// Sends a POST request to simulate releasing the shutter
+// Sends an arbitrary CCAPI request as part of a sequence
 void CCAPI::executeAction(String name,
                           String method,
                           String url,
@@ -121,5 +122,8 @@ void CCAPI::executeAction(String name,
 
   snprintf(statusMsg, sizeof(statusMsg), "Successfully executed '%s' action.",
            name.c_str());
-  shutterIsPressed = false;
+
+  // Keep track of manual shutter control
+  if (url.endsWith("/shutterbutton/manual"))
+    shutterIsPressed = body["action"] == "full_press";
 }

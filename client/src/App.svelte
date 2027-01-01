@@ -11,7 +11,7 @@
 
 <main>
   <div>
-    <h1>ESP8266 Intervalometer</h1>
+    <h1>ESP Intervalometer</h1>
     <ThemeToggle />
   </div>
   <Status />

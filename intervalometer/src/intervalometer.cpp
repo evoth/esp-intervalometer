@@ -5,10 +5,9 @@
 
 // Time until next shot in milliseconds (clamped at 0)
 unsigned long Intervalometer::timeUntilNext() {
-  unsigned long current = millis();
-  if (current >= nextTime)
-    return 0;
-  return nextTime - current;
+  // Signed difference so that this works when millis() rolls over
+  long remaining = (long)(nextTime - millis());
+  return remaining > 0 ? remaining : 0;
 }
 
 void Intervalometer::action() {
@@ -23,7 +22,7 @@ void Intervalometer::action() {
                            sequence[actionIndex]["endpointUrl"],
                            sequence[actionIndex]["body"]);
     } else if (actionType == "IR_TRIGGER") {
-      ir.trigger();
+      ir.trigger(parseIRMode(sequence[actionIndex]["body"]["mode"]));
     } else if (actionType == "SERIAL") {
       String actionText;
       serializeJson(sequence[actionIndex], actionText);
@@ -67,13 +66,12 @@ void Intervalometer::action() {
          millis() - currentLoop.startTime >= currentLoop.duration * 1000)) {
       loops.pop_back();
       statusCode = 0;
-      snprintf(statusMsg, sizeof(statusMsg), "Ending loop...", actionIndex + 1);
+      snprintf(statusMsg, sizeof(statusMsg), "Ending loop...");
     } else {
       actionIndex = currentLoop.startIndex;
       currentLoop.cycleTime = millis();
       statusCode = 0;
-      snprintf(statusMsg, sizeof(statusMsg), "Restarting loop...",
-               actionIndex + 1);
+      snprintf(statusMsg, sizeof(statusMsg), "Restarting loop...");
     }
   }
 
@@ -83,11 +81,14 @@ void Intervalometer::action() {
   }
 
   String timeMode = sequence[actionIndex]["timeMode"];
-  float timeOffset = sequence[actionIndex]["time"];
+  // Convert before adding to millis(), since a float can't represent large
+  // millisecond values exactly (timing would get worse the longer we run)
+  double timeOffsetSec = sequence[actionIndex]["time"];
+  unsigned long timeOffset = timeOffsetSec > 0 ? timeOffsetSec * 1000 : 0;
   if (timeMode == "after previous") {
-    nextTime = millis() + timeOffset * 1000;
+    nextTime = millis() + timeOffset;
   } else {
-    nextTime = loops.back().cycleTime + timeOffset * 1000;
+    nextTime = loops.back().cycleTime + timeOffset;
   }
 
   sendStatus();
@@ -122,8 +123,8 @@ void Intervalometer::stop() {
 }
 
 void Intervalometer::stopAfterLast() {
-  // Stop immediately if after last action or already stopping
-  if (actionIndex == -1 || isStopping) {
+  // Stop immediately if not running or already stopping
+  if (!isRunning || isStopping) {
     stop();
     return;
   }

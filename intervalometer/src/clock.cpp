@@ -1,21 +1,19 @@
 #include "clock.h"
+#include "platform.h"
 #include "status.h"
-#include <Arduino.h>
-#include <TimeLib.h>
 
-unsigned long msOffset = 0;
+static int64_t epochOffset = 0;
 
-unsigned long millisecond() {
-  return (millis() + msOffset) % 1000;
+int64_t epochMillis() {
+  return (int64_t)millis64() + epochOffset;
 }
 
 // Sets internal clock from "sec" since epoch and "ms" milliseconds
 void setEspTime(JsonDocument doc) {
-  time_t t = doc["sec"];
-  setTime(t);
-  unsigned long ms = doc["ms"];
-  msOffset = (1000 + ms - (millis() % 1000)) % 1000;
+  int64_t sec = doc["sec"];
+  int64_t ms = doc["ms"];
+  epochOffset = sec * 1000 + ms - (int64_t)millis64();
 
   statusCode = 200;
-  snprintf(statusMsg, sizeof(statusMsg), "ESP8266 clock set successfully.");
+  snprintf(statusMsg, sizeof(statusMsg), BOARD_NAME " clock set successfully.");
 }
