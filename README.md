@@ -1,41 +1,80 @@
-# ESP8266 Intervalometer
+# ESP Intervalometer
 
-A ESP8266-based web app and server that uses the Canon CCAPI to trigger a series of exposures over Wi-Fi.
+An ESP32/ESP8266-based web app and server that runs sequences of camera actions, either over Wi-Fi using the Canon CCAPI or by infrared as a Canon remote.
 
 ## Index
 
 - [Features](#features)
 - [Screenshots](#screenshots)
 - [Installation](#installation)
+  - [Building and uploading](#building-and-uploading)
+  - [Infrared trigger](#infrared-trigger)
   - [Canon camera compatibility](#canon-camera-compatibility)
   - [CCAPI activation](#ccapi-activation)
-  - [Building and uploading to ESP8266](#building-and-uploading-to-esp8266)
 - [Usage](#usage)
   - [Connect phone or computer](#connect-phone-or-computer)
   - [Connect camera](#connect-camera)
-  - [Using the intervalometer](#using-the-intervalometer)
+  - [Creating a sequence](#creating-a-sequence)
+  - [Example sequences](#example-sequences)
+  - [Running a sequence](#running-a-sequence)
+  - [Manual shutter control](#manual-shutter-control)
+  - [Serial interface](#serial-interface)
+- [Development](#development)
+- [To-do](#to-do)
 
 ## Features
 
+- Runs on both ESP32 and ESP8266
+- Custom sequences that can trigger the shutter and change settings such as ISO, aperture, and shutter speed
+- Nested loops, limited by duration and/or number of repetitions
+- Bulb exposures of any length
+- Infrared trigger for Canon cameras that support the RC-1 remote, including those without Wi-Fi
+- Import and export of sequences as JSON files
+- Serial interface for controlling the intervalometer, or for having it control other devices
+- Realtime status updates across multiple devices using WebSockets
 - Simple design for easy operation on mobile devices, made with Svelte
 - Dark and light modes for use in both nighttime and harsh daylight
-- Ability to specify ESP8266 and camera IP addresses (not hard-coded)
-- Realtime status updates across multiple devices using WebSockets
-- Support for custom bulb exposures of any length
 - Detailed error messages for easy diagnosis of issues
 
 ## Screenshots
 
-[<img src="screenshots/screenshot_1.png" alt="Screenshot showing options to connect ESP8266 and camera" width="200">](/screenshots/screenshot_1.png)
-[<img src="screenshots/screenshot_2.png" alt="Screenshot showing bulb mode sequence in progress" width="200">](/screenshots/screenshot_2.png)
-[<img src="screenshots/screenshot_3.png" alt="Screenshot showing intervalometer sequence in progress" width="200">](/screenshots/screenshot_3.png)
+[<img src="screenshots/screenshot_1.png" alt="Screenshot showing options to connect ESP and camera" width="200">](/screenshots/screenshot_1.png)
+[<img src="screenshots/screenshot_2.png" alt="Screenshot showing sequence editor" width="200">](/screenshots/screenshot_2.png)
+[<img src="screenshots/screenshot_3.png" alt="Screenshot showing sequence in progress" width="200">](/screenshots/screenshot_3.png)
 [<img src="screenshots/screenshot_4.png" alt="Screenshot showing example of error message" width="200">](/screenshots/screenshot_4.png)
 
 ## Installation
 
-This project uses Canon's Camera Control API (CCAPI), which enables Wi-Fi control of the camera. However, only certain cameras are supported and the CCAPI needs to be "activated" on a per-camera basis. It would be nice if cameras included CCAPI functionality by default, but unfortunately we have to jump through some hoops just to enable it.
+### Building and uploading
+
+This project uses [PlatformIO](https://platformio.org/) for dependency management, building, and uploading.
+
+1. Install PlatformIO in your IDE of choice.
+2. Clone this repo and open the `intervalometer` folder, which is a PlatformIO project folder.
+3. Plug in your board and run the upload command for its environment:
+
+   | Board   | Environment | Default IR pin |
+   | ------- | ----------- | -------------- |
+   | ESP32   | `esp32`     | GPIO 25        |
+   | ESP8266 | `esp8285`   | GPIO 13        |
+
+   To use the command line instead, run `pio run -e esp32 -t upload` (or `-e esp8285`) in the `intervalometer` folder.
+
+The project was tested using an ESP32 DevKit V1 and a generic ESP8266 dev board. Others that are supported by the Arduino core should work, but you may need to change `board` in `intervalometer/platformio.ini`.
+
+### Infrared trigger
+
+This is optional, and only needed for triggering the camera by infrared. It emulates the Canon RC-1 remote, so it should work with cameras that support that remote. It was tested with the EOS 10S.
+
+The IR pin should control a 940 nm IR LED, which is on when the pin is high. An LED usually needs more current than a pin can safely provide, so use a transistor to switch it, along with a suitable resistor to limit the LED's current.
+
+To use a different pin, change `IR_LED_PIN` for your board in `intervalometer/platformio.ini`.
+
+If you only plan to use infrared, you can skip the rest of the installation as well as the [Connect camera](#connect-camera) section.
 
 ### Canon camera compatibility
+
+To control the camera over Wi-Fi, this project uses Canon's Camera Control API (CCAPI). However, only certain cameras are supported and the CCAPI needs to be "activated" on a per-camera basis. It would be nice if cameras included CCAPI functionality by default, but unfortunately we have to jump through some hoops just to enable it.
 
 Supported cameras as of 2024-01-15: PowerShot V10, EOS R100, EOS R8, EOS R50, EOS R6 Mark II, EOS R7, EOS R10, EOS R3, EOS M50 Mark II, EOS R5, EOS R6, EOS 850D, EOS-1D X Mark III, EOS M200, EOS 90D, EOS M6 Mark II, PowerShot G5 X Mark II, PowerShot G7 X Mark III, EOS 250D, EOS RP, PowerShot SX70 HS
 
@@ -57,20 +96,20 @@ _(Based on [this article](https://developercommunity.usa.canon.com/s/article/How
 9. Download the `CCAPI Getting Started/Operations` PDF for detailed instructions on using the tool.
    - In short: extract the ZIP, plug in your camera, power it on, launch the tool, hit the button, and confirm the following dialogs.
 
-### Building and uploading to ESP8266
-
-This project uses [PlatformIO](https://platformio.org/) for dependency management, building, and uploading. To build this project, install PlatformIO in your IDE of choice, then open the `intervalometer` folder (which is a PlatformIO project folder) in a clone of this repo. Assuming you have a compatible board and it's connected properly, all you should have to do is run the upload command in PlatformIO.
-
-The project was developed and tested using a generic WeMos D1 mini clone, but any ESP8266 dev board that supports the Arduino core should work fine.
-
 ## Usage
 
-By default, the ESP will create a Wi-Fi network with the SSID `ESP8266_AP` and the password `defgecd7` while powered. These are configurable in `intervalometer/src/server.cpp`. The board's IP address is `192.168.4.1`.
+While powered, the ESP creates a Wi-Fi network with these defaults:
+
+- SSID: `ESP32_AP_XXXXXX` or `ESP8266_AP_XXXXXX`, where `XXXXXX` is different for each board (it's the end of its MAC address)
+- Password: `defgecd7`
+- IP address of the board: `192.168.4.1`
+
+The SSID and password can be changed in `intervalometer/src/espServer.cpp`.
 
 ### Connect phone or computer
 
-1. Connect to the Wi-Fi network (SSID is `ESP8266_AP` and password is `defgecd7` by default). You device may warn you that there's no internet connection and ask if it should stay connected; if so just affirm the connection.
-2. In the address bar of a browser, type `192.168.4.1`. You should see the ESP8266 Intervalometer interface.
+1. Connect to the ESP's Wi-Fi network. Your device may warn you that there's no internet connection and ask if it should stay connected; if so just affirm the connection.
+2. In the address bar of a browser, type `http://192.168.4.1`. You should see the ESP Intervalometer interface, which connects to the ESP automatically.
 
 ### Connect camera
 
@@ -80,38 +119,127 @@ _Note: These instructions are written for the Canon EOS M200, but other camera m
    > <details><summary>Pictures showing navigation to Wi-Fi settings menu on Canon M200</summary><img src="screenshots/m200_menu.png" alt="Wireless tab in menu" width="348"> <img src="screenshots/m200_wifi.png" alt="Wi-Fi settings" width="348"></details>
    - If you don't see the `Canon Control API` option, make sure your camera is [compatible](https://developers.canon-europe.com/s/article/Latest-CCAPI) and you have followed the [CCAPI activation](#ccapi-activation) instructions above.
 2. Select `Camera Control API`, select `Add connection`, then select `Add with wizard`.
-3. If the ESP is powered, its network SSID (`ESP8266_AP` by default) should show up on the list. Select it, and then enter and confirm the password (`defgecd7` by default).
-   > <details><summary>Pictures showing network selection and password screens</summary><img src="screenshots/m200_network.png" alt="ESP8266_AP network in wizard" width="348"> <img src="screenshots/m200_password.png" alt="Password screen" width="348"></details>
+3. If the ESP is powered, its network (see [above](#usage)) should show up on the list. Select it, and then enter and confirm the password (`defgecd7` by default).
+   > <details><summary>Pictures showing network selection and password screens</summary><img src="screenshots/m200_network.png" alt="ESP network in wizard" width="348"> <img src="screenshots/m200_password.png" alt="Password screen" width="348"></details>
 4. On the next screen, choose either automatic or manual IP. Setting a manual IP address is recommended so that it always stays the same. Specifically, `192.168.4.7` is the most convenient, since that value is the default value that is pre-populated on the website.
    > <details><summary>Pictures showing manual IP address setting</summary><img src="screenshots/m200_ip.png" alt="Setting 192.168.4.7 IP address" width="348"> <img src="screenshots/m200_ip2.png" alt="Setting 192.168.4.7 IP address" width="348"></details>
 5. If all goes well, you should see a screen that says `Waiting to connect`, with the URL of the CCAPI endpoint.
-6. Locate the `Connect camera` section of the ESP8266 Intervalometer interface on your other connected device (see [above](#connect-phone-or-computer)). Enter the IP address shown on the camera. For example, if the camera shows `http://192.168.4.7:8080/ccapi`, only enter `192.168.4.7`. Then, press the `Connect` button.
+6. Locate the `Connect camera` section of the ESP Intervalometer interface on your other connected device (see [above](#connect-phone-or-computer)). Enter the IP address shown on the camera. For example, if the camera shows `http://192.168.4.7:8080/ccapi`, only enter `192.168.4.7`. Then, press the `Connect` button.
 7. The camera should briefly show a screen that says `Settings complete`, then give the option to disconnect, which means the connection has been saved.
 8. In the future, you can connect to the network by selecting `Connect` in the main `Camera Control API` screen and selecting the network name.
 
-### Using the intervalometer
+### Creating a sequence
 
-Once the camera has been connected for the first time, the intervalometer setup is as follows:
+A sequence is a list of actions that run in order. Use the `Sequence` section to add, remove, and reorder them.
 
-1. Make sure the ESP is powered. Then, connect your phone/computer and camera to the network.
-2. Connect the ESP to the camera using the `Connect camera` section of the interface. If successful, the `Intervalometer` section should appear.
-3. Use the intervalometer section to start and stop sequences. You can check on the status of the current sequence using the `Status` section at the top.
-   - The interval must be long enough so that the camera has time to save each image before taking the next. If using the bulb exposure mode (which allows for custom long exposures of over 30 seconds), the interval should be around 10 seconds longer than the bulb time, although this may vary from camera to camera.
+| Action                                                                                           | Description                                                                                    |
+| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `Trigger shutter`                                                                                | Takes a photo over Wi-Fi                                                                       |
+| `Control shutter`                                                                                | Presses (`full_press`) or releases (`release`) the shutter over Wi-Fi, e.g. for bulb exposures |
+| `Set ISO`, `Set aperture`, `Set shutter speed`, `Set exposure compensation`, `Set shooting mode` | Changes a camera setting over Wi-Fi. The available values depend on the camera and lens.       |
+| `Canon IR Trigger`                                                                               | Triggers the camera by infrared, either immediately or with the camera's 2 second delay        |
+| `Loop`, `End loop`                                                                               | Repeats the actions in between                                                                 |
+| `Dark frame cover`, `Device power`                                                               | Sends a message to another device (see [Serial interface](#serial-interface))                  |
+
+Each action has a time in seconds, which is measured in one of two ways:
+
+- `from start`: Since the start of the current loop cycle, or of the whole sequence if it isn't in a loop
+- `after previous`: Since the previous action
+
+A loop stops once it reaches its duration (in seconds) or number of repetitions, whichever comes first. A value of 0 means no limit, so a loop with both set to 0 repeats until you stop it. The duration is only checked at the end of each cycle, so the last cycle is never cut short. Loops can be placed inside of other loops.
+
+The ESP remembers the last sequence that was started, but only until it loses power. To keep a sequence, use `Export JSON` to save it as a file and `Import JSON` to load it later.
+
+### Example sequences
+
+Take 100 photos, one every 10 seconds. The time of `End loop` sets the interval:
+
+| Action            | Time | Offset       | Options          |
+| ----------------- | ---- | ------------ | ---------------- |
+| `Loop`            | 0    | `from start` | Repetitions: 100 |
+| `Trigger shutter` | 0    | `from start` |                  |
+| `End loop`        | 10   | `from start` |                  |
+
+Take 60 second bulb exposures until stopped, with 10 seconds in between. Set the camera to bulb mode first:
+
+| Action            | Time | Offset           | Options              |
+| ----------------- | ---- | ---------------- | -------------------- |
+| `Loop`            | 0    | `from start`     |                      |
+| `Control shutter` | 0    | `from start`     | Action: `full_press` |
+| `Control shutter` | 60   | `after previous` | Action: `release`    |
+| `End loop`        | 10   | `after previous` |                      |
+
+For infrared, use `Canon IR Trigger` instead. In bulb mode, one trigger opens the shutter and the next one closes it.
+
+Leave enough time between photos for the camera to save each one. For bulb exposures, around 10 seconds is a good starting point, although this may vary from camera to camera.
+
+### Running a sequence
+
+1. Make sure the ESP is powered, and that your phone/computer is connected to its network.
+2. Get the camera ready:
+   - Wi-Fi: Connect the camera to the network, then use the `Connect camera` section of the interface.
+   - Infrared: Put the camera in remote control mode, with the LED aimed at the IR receiver on the front of the camera.
+3. Press `Start` in the `Intervalometer` section. The sequence runs on the ESP, so you can close the page or disconnect.
+4. Check on the progress in the `Status` section at the top, including the next action and the current cycle of each loop.
+5. Press `Stop` to stop at the end of the current loop cycle. To stop right away, press `Stop immediately` afterwards. If this happens during a bulb exposure, you will need to close the shutter yourself using the `Shutter` section.
+
+### Manual shutter control
+
+The `Shutter` section can trigger the shutter, press and release it, or send an infrared trigger (immediate or with a 2 second delay). This is useful for checking that the camera responds before starting a sequence.
+
+### Serial interface
+
+The ESP can also be used over USB serial at 115200 baud. Messages are JSON objects, each on its own line.
+
+It accepts the same commands as the web interface:
+
+| Command                                                     | Description                                                     |
+| ----------------------------------------------------------- | --------------------------------------------------------------- |
+| `{"command": "connect", "cameraIP": "192.168.4.7"}`         | Connect to the camera                                           |
+| `{"command": "triggerShutter"}`                             | Take a photo over Wi-Fi                                         |
+| `{"command": "pressShutter"}`                               | Press the shutter over Wi-Fi                                    |
+| `{"command": "releaseShutter"}`                             | Release the shutter over Wi-Fi                                  |
+| `{"command": "triggerIR", "mode": "immediate"}`             | Trigger by infrared (`mode` can also be `delayed`)              |
+| `{"command": "start", "sequence": [...], "actions": [...]}` | Start a sequence (see `Intervalometer.svelte` for the format)   |
+| `{"command": "stop"}`                                       | Stop the sequence, or stop immediately if it's already stopping |
+| `{"command": "setTime", "sec": 1700000000, "ms": 0}`        | Set the clock, in time since the Unix epoch                     |
+
+The ESP sends its status after each command and action. The `Dark frame cover` and `Device power` actions are also sent over serial when they run, which allows a connected computer or microcontroller to carry them out:
+
+```json
+{
+  "actionName": "Dark frame cover",
+  "actionType": "SERIAL",
+  "time": 0,
+  "timeMode": "after previous",
+  "body": { "action": "close" }
+}
+```
+
+## Development
+
+The web interface is in the `client` folder and is embedded in the firmware. After changing it, run the following in the root of the repo, then upload the firmware again:
+
+```sh
+cd client
+npm install
+npm run build
+cd ..
+python embed_resources.py
+```
+
+To work on the interface without uploading each time, run `npm run dev` in the `client` folder while connected to the ESP's network.
+
+New types of actions can be added in `client/src/lib/actions.ts`.
 
 ## To-do
 
 - Clean up code and migrate to Svelte 5
 - Better error handling (count number, notify user, etc.)
-- Ability to set duration (either time or number of shots)
-- Ability to add delay (time or amount of time)
 - Ability to connect multiple cameras?
-- Fix bug where intervalSec is overridden when disabling/enabling bulb mode
 - Other features like LCD off, more status info, etc.
-- Figure out how to enable async mode in the WebSockets library without having to fork a separate version just to move 3 characters
-  - Apparently the web server library includes websocket support so we should just use that
 - More descriptive server error codes
 - Use elapsedMillis
-- Move isPressed from intervalometer.cpp into camera.cpp
 - Rename shutterIsPressed to isShutterPressed (made this feature in a hurry)
 - Support arbitrary IR sequences like this:
   https://github.com/Lucaslhm/Flipper-IRDB/blob/main/Cameras/Canon/Canon_Camera_JJC%20RM-E6A.ir
